@@ -2835,7 +2835,6 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
                   <RefreshCw className="w-8 h-8 text-brand-primary animate-spin" />
                 )}
                 {/* Scanner bar line */}
-                <div className="absolute left-0 right-0 h-0.5 bg-rose-500/80 shadow-md shadow-rose-500 animate-bounce top-1/2"></div>
               </div>
             </div>
 
@@ -2941,7 +2940,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
                     {scanStatus.type === 'success' ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                     ) : scanStatus.type === 'error' ? (
-                      <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 animate-bounce" />
+                      <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0" />
                     ) : (
                       <RefreshCw className="w-5 h-5 text-brand-primary animate-spin shrink-0" />
                     )}
@@ -3413,7 +3412,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
           <div className="bg-bg-card border border-bdr-base rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 theme-transition relative text-left">
             <div className="flex items-center gap-2.5 pb-2 border-b border-bdr-base/60">
               {confirmModal.isDanger ? (
-                <AlertTriangle className="text-rose-500 w-5.5 h-5.5 shrink-0 animate-bounce" />
+                <AlertTriangle className="text-rose-500 w-5.5 h-5.5 shrink-0" />
               ) : (
                 <CheckCircle className="text-brand-primary w-5.5 h-5.5 shrink-0" />
               )}

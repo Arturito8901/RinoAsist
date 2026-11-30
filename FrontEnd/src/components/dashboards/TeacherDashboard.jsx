@@ -5,11 +5,9 @@ import { api, getSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
 import TeacherDashboardView from '../TeacherDashboardView';
-import rhinoMascot from '../../assets/rhino_mascot.png';
 import rinoasistBanner from '../../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
 import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';
-import roleDocente from '../../assets/role_docente.png';
 import { 
   LogOut, Calendar, Layers, CheckCircle, Clock, QrCode, 
   TrendingUp, ShieldAlert, RefreshCw, ChevronDown
@@ -271,9 +269,6 @@ export default function TeacherDashboard({ user }) {
     }
   };
 
-  const getMascotMessage = () => {
-    return `¡Hola, Docente! Rino te recuerda registrar a tiempo la asistencia de tus grupos y utilizar el código QR para un pase ágil. 🦏📝`;
-  };
 
   if (loading) {
     return (
@@ -436,7 +431,7 @@ export default function TeacherDashboard({ user }) {
           <div>
             <h2 className="text-3xl font-extrabold tracking-tight">Panel de Control</h2>
             <p className="text-txt-muted text-sm mt-1">
-              Bienvenido de nuevo, <span className="font-semibold text-txt-base">{user.name}</span>. Gestiona tus actividades.
+              <span className="font-semibold text-txt-base">{user.name}</span> · Docente del ISC
             </p>
           </div>
           
@@ -503,40 +498,25 @@ export default function TeacherDashboard({ user }) {
           </div>
         )}
 
-        {/* Welcome Header Card */}
-        <div className="bg-bg-card border border-bdr-base p-6 rounded-3xl shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 theme-transition text-left relative overflow-hidden mb-8">
-          <div className="absolute -inset-[1px] bg-gradient-to-r from-brand-primary/10 to-blue-500/10 rounded-3xl -z-10"></div>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4.5 flex-grow">
-            <div className="relative shrink-0">
-              <div className="absolute -inset-1 bg-gradient-to-tr from-brand-primary to-blue-500 rounded-full blur opacity-25 animate-pulse"></div>
-              <img src={roleDocente} alt="Role Icon" className="relative w-20 h-20 object-contain drop-shadow-md" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-xl font-bold">¡Hola de nuevo, {user.name.split(' ')[0]}!</h3>
-              <p className="text-sm text-txt-muted max-w-md leading-relaxed">
-                Listo para iniciar tus actividades del día. Recuerda que puedes proyectar el código QR para un pase de lista rápido.
+        {/* Acción principal del docente: abrir el pase de lista con QR */}
+        {!isReadOnly && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-bg-card border border-bdr-base rounded-2xl px-5 py-4 mb-8 text-left">
+            <div>
+              <p className="font-semibold text-txt-base">Pase de lista con QR</p>
+              <p className="text-sm text-txt-muted">
+                Proyéctalo al inicio de la clase: hasta el minuto 10 cuenta como asistencia y del 10 al 20 como retardo.
               </p>
             </div>
-          </div>
-
-          {/* Mascot Interactive Panel */}
-          <div className="flex items-center gap-3 bg-bg-surface/50 border border-bdr-base/60 p-3.5 rounded-2xl max-w-sm w-full lg:w-96 theme-transition hover:border-brand-primary/30 relative">
-            <img src={rhinoMascot} alt="Rino" className="w-14 h-14 object-contain shrink-0 drop-shadow-md animate-pulse" />
-            <div className="text-[11px] leading-relaxed font-semibold text-txt-muted text-left flex-grow">
-              {getMascotMessage()}
-            </div>
-          </div>
-
-          {!isReadOnly && (
-            <button 
+            <button
+              type="button"
               onClick={() => handleOpenQRModal()}
-              className="bg-brand-primary hover:bg-brand-hover text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-md hover:shadow-lg hover:shadow-brand-primary/10 active:scale-95 transition-all cursor-pointer flex items-center gap-2 shrink-0"
+              className="bg-brand-primary hover:bg-brand-hover text-white font-semibold text-sm px-5 h-11 rounded-xl active:scale-[0.98] cursor-pointer inline-flex items-center justify-center gap-2 shrink-0"
             >
-              <QrCode className="w-4.5 h-4.5" />
+              <QrCode className="w-4 h-4" aria-hidden="true" />
               Proyectar QR
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Render Teacher Views */}
         <TeacherDashboardView 
@@ -582,7 +562,6 @@ export default function TeacherDashboard({ user }) {
                   <RefreshCw className="w-8 h-8 text-brand-primary animate-spin" />
                 )}
                 {/* Scanner bar line */}
-                <div className="absolute left-0 right-0 h-0.5 bg-rose-500/80 shadow-md shadow-rose-500 animate-bounce top-1/2"></div>
               </div>
             </div>
 

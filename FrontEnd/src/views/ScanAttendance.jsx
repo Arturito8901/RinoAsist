@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { api } from '../services/api';
-import { ArrowLeft, Camera, QrCode, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
+import { ArrowLeft, QrCode, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
 import rhinoMascot from '../assets/rhino_mascot.png';
 import { useTheme } from '../context/ThemeContext';
 import rinoasistBanner from '../assets/rinoasist_banner.png';
@@ -95,7 +95,7 @@ export default function ScanAttendance() {
           setStatus({ type: 'loading', message: 'Registrando tu asistencia de forma automática...' });
           const res = await api.scanAttendance(tokenToRegister, coords.lat, coords.lon);
           
-          setStatus({ type: 'success', message: res.message || '¡Asistencia registrada correctamente!' });
+          setStatus({ type: 'success', kind: res.status, message: res.message || 'Tu asistencia quedó registrada.' });
           localStorage.removeItem('pending_scan_token');
           triggerConfetti();
         } catch (err) {
@@ -142,7 +142,7 @@ export default function ScanAttendance() {
           
           setStatus({ type: 'loading', message: 'Registrando asistencia...' });
           const res = await api.scanAttendance(finalToken, coords.lat, coords.lon);
-          setStatus({ type: 'success', message: res.message || '¡Asistencia registrada correctamente!' });
+          setStatus({ type: 'success', kind: res.status, message: res.message || 'Tu asistencia quedó registrada.' });
           triggerConfetti();
         } catch (err) {
           setStatus({ type: 'error', message: err.message || 'No se pudo registrar asistencia.' });
@@ -181,8 +181,11 @@ export default function ScanAttendance() {
 
       setStatus({ type: 'loading', message: 'Registrando asistencia con código manual...' });
       const res = await api.scanAttendance(manualToken.trim(), coords.lat, coords.lon);
-      setStatus({ type: 'success', message: res.message || '¡Asistencia registrada correctamente!' });
+      setStatus({ type: 'success', kind: res.status, message: res.message || 'Tu asistencia quedó registrada.' });
       setManualToken('');
+      // Detiene la cámara: el resultado ocupa la pantalla
+      scannerRef.current?.clear().catch(() => {});
+      setScanning(false);
       triggerConfetti();
     } catch (err) {
       setStatus({ type: 'error', message: err.message || 'No se pudo registrar asistencia con este código.' });
@@ -212,7 +215,7 @@ export default function ScanAttendance() {
 
             setStatus({ type: 'loading', message: 'Registrando asistencia...' });
             const res = await api.scanAttendance(decodedText, coords.lat, coords.lon);
-            setStatus({ type: 'success', message: res.message || '¡Asistencia registrada correctamente!' });
+            setStatus({ type: 'success', kind: res.status, message: res.message || 'Tu asistencia quedó registrada.' });
             triggerConfetti();
           } catch (err) {
             setStatus({ type: 'error', message: err.message || 'No se pudo registrar asistencia.' });
@@ -233,141 +236,147 @@ export default function ScanAttendance() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-bg-base text-txt-base flex flex-col justify-between theme-transition selection:bg-brand-primary selection:text-white pb-10">
-      {/* Header */}
-      <header className="container mx-auto px-6 py-6 flex justify-between items-center border-b border-bdr-base backdrop-blur-md sticky top-0 z-50 bg-bg-base/80 theme-transition">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="flex items-center gap-2 text-txt-muted hover:text-brand-primary font-semibold text-sm cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Volver al panel</span>
-        </button>
+  const isLate = status.kind === 'RETARDO';
+  const showResult = !scanning && (status.type === 'success' || status.type === 'error');
 
-        <div className="flex items-center gap-4">
-          <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist Logo" className="h-9 w-auto object-contain" />
-          <span className="text-[9px] bg-brand-primary/10 text-brand-primary border border-brand-primary/20 font-bold px-2.5 py-0.5 rounded-md uppercase tracking-wider">
-            Alumno
-          </span>
+  return (
+    <div className="min-h-screen bg-bg-base text-txt-base flex flex-col">
+      <header className="sticky top-0 z-50 bg-bg-base/90 backdrop-blur border-b border-bdr-base">
+        <div className="container mx-auto px-4 sm:px-6 h-16 flex justify-between items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="inline-flex items-center gap-2 text-txt-muted hover:text-brand-primary font-semibold text-sm cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Mi panel
+          </button>
+          <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist" className="h-8 w-auto object-contain" />
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="container mx-auto px-6 py-10 flex-grow flex flex-col items-center justify-center max-w-xl">
-        <div className="text-center space-y-3 mb-8">
-          <span className="inline-flex items-center gap-1.5 bg-brand-primary/10 border border-brand-primary/20 px-3.5 py-1 rounded-full text-brand-primary text-xs font-semibold uppercase tracking-wider">
-            <Camera className="w-3.5 h-3.5" />
-            Escanear Asistencia
-          </span>
-          <h2 className="text-3xl font-extrabold tracking-tight">Registro Automatizado</h2>
-          <p className="text-txt-muted text-sm max-w-md mx-auto leading-relaxed">
-            Permite el uso de tu cámara para leer el código QR que se proyecta en el pizarrón del aula.
-          </p>
-        </div>
-
-        {/* Mascot Helper Banner */}
-        <div className="w-full max-w-md bg-brand-primary/5 border border-brand-primary/10 rounded-2xl p-4 mb-6 flex items-center gap-4 theme-transition hover:border-brand-primary/30">
-          <img src={rhinoMascot} alt="Rino" className="w-14 h-14 object-contain shrink-0 drop-shadow-md animate-pulse" />
-          <div className="space-y-0.5">
-            <h4 className="text-[10px] font-bold text-brand-primary uppercase tracking-wider">Consejo de Rino</h4>
-            <p className="text-xs text-txt-muted leading-relaxed">
-              Alinea el código QR del pizarrón dentro del recuadro. ¡Mantén tu dispositivo estable para registrarte!
+      <main className="flex-1 container mx-auto px-4 sm:px-6 py-8 flex flex-col items-center max-w-md">
+        {showResult ? (
+          /* Resultado: un solo estado a pantalla completa, legible de un vistazo */
+          <section
+            role="status"
+            aria-live="assertive"
+            className={`w-full flex-1 flex flex-col justify-center text-center rounded-[28px] px-6 py-12 text-white ${
+              status.type === 'error' ? 'bg-rose-600' : isLate ? 'bg-amber-500' : 'bg-emerald-600'
+            }`}
+          >
+            <span className="mx-auto w-20 h-20 rounded-full bg-white/15 grid place-items-center">
+              {status.type === 'error'
+                ? <AlertCircle className="w-11 h-11" aria-hidden="true" />
+                : <CheckCircle className="w-11 h-11" aria-hidden="true" />}
+            </span>
+            <h1 className="mt-6 text-3xl font-extrabold tracking-[-0.02em]">
+              {status.type === 'error' ? 'No se registró' : isLate ? 'Retardo registrado' : 'Asistencia registrada'}
+            </h1>
+            <p className="mt-3 text-white/90 leading-relaxed">{status.message}</p>
+            <p className="mt-2 text-sm text-white/75 tabular-nums">
+              {new Date().toLocaleString('es-MX', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}
             </p>
-          </div>
-        </div>
-
-        {/* Status Alerts */}
-        {status.message && (
-          <div className={`w-full max-w-md p-4 mb-6 rounded-2xl border flex items-start gap-3.5 text-sm animate-fadeIn ${
-            status.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400' :
-            status.type === 'error' ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400' :
-            'bg-brand-primary/10 border-brand-primary/20 text-brand-primary animate-pulse'
-          }`}>
-            {status.type === 'success' && <CheckCircle className="w-5 h-5 shrink-0 text-emerald-500" />}
-            {status.type === 'error' && <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />}
-            {status.type === 'loading' && <RefreshCw className="w-5 h-5 shrink-0 text-brand-primary animate-spin" />}
-            <div className="space-y-1">
-              <p className="font-semibold leading-tight">
-                {status.type === 'success' ? '¡Operación Exitosa!' :
-                 status.type === 'error' ? 'Error Detectado' :
-                 'Procesando...'}
-              </p>
-              <p className="text-xs opacity-90">{status.message}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Scanner Container */}
-        {scanning ? (
-          <div className="w-full max-w-md bg-bg-card border border-bdr-base rounded-3xl p-6 shadow-xl relative theme-transition overflow-hidden group">
-            {/* Camera mounting target */}
-            <div id={containerId} className="w-full rounded-2xl overflow-hidden bg-bg-surface border border-bdr-base shadow-inner aspect-square [&_video]:object-cover [&_a]:hidden [&_button]:bg-brand-primary [&_button]:text-white [&_button]:px-4 [&_button]:py-2 [&_button]:rounded-xl [&_button]:font-semibold [&_button]:cursor-pointer [&_select]:bg-bg-card [&_select]:border [&_select]:border-bdr-base [&_select]:rounded-xl [&_select]:py-2 [&_select]:px-3"></div>
-            
-            {/* Overlay indicators */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none w-48 h-48 border border-brand-primary/20 rounded-2xl flex items-center justify-center transition-all duration-300">
-              <div className="w-5 h-5 border-t-4 border-l-4 border-brand-primary absolute top-0 left-0 rounded-tl-lg"></div>
-              <div className="w-5 h-5 border-t-4 border-r-4 border-brand-primary absolute top-0 right-0 rounded-tr-lg"></div>
-              <div className="w-5 h-5 border-b-4 border-l-4 border-brand-primary absolute bottom-0 left-0 rounded-bl-lg"></div>
-              <div className="w-5 h-5 border-b-4 border-r-4 border-brand-primary absolute bottom-0 right-0 rounded-br-lg"></div>
-              
-              {/* Holographic matrix scanning grid overlay */}
-              <div className="absolute inset-2 bg-[linear-gradient(to_bottom,rgba(0,82,204,0.03)_1px,transparent_1px),linear-gradient(to_right,rgba(0,82,204,0.03)_1px,transparent_1px)] bg-[size:14px_14px] rounded-lg"></div>
-              
-              {/* Scanning neon laser line animation */}
-              <div className="w-full h-[3px] bg-brand-primary shadow-[0_0_12px_#3b82f6,0_0_4px_#3b82f6] absolute animate-laser-scan"></div>
-            </div>
-          </div>
-        ) : (
-          <div className="w-full max-w-md bg-bg-card border border-bdr-base rounded-3xl p-8 shadow-xl text-center space-y-6 theme-transition animate-fadeIn">
-            <div className="w-20 h-20 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto text-brand-primary border border-brand-primary/20">
-              <QrCode className="w-10 h-10" />
-            </div>
-            <div>
-              <h4 className="font-bold text-lg">¿Quieres escanear de nuevo?</h4>
-              <p className="text-xs text-txt-muted mt-1 leading-relaxed">
-                Si deseas escanear otro pase de lista o tuviste algún problema, puedes reiniciar la cámara.
-              </p>
-            </div>
-            <button
-              onClick={handleRetry}
-              className="w-full bg-brand-primary hover:bg-brand-hover text-white font-bold py-3.5 rounded-xl shadow-lg shadow-brand-primary/20 hover:scale-[1.02] cursor-pointer"
-            >
-              Reiniciar Cámara
-            </button>
-          </div>
-        )}
-
-
-
-        {/* Manual Input Section */}
-        {scanning && (
-          <div className="w-full max-w-md mt-8 border-t border-bdr-base pt-8 space-y-4 theme-transition">
-            <div className="space-y-1">
-              <h3 className="font-bold text-sm">¿Falla en la cámara?</h3>
-              <p className="text-xs text-txt-subtle leading-relaxed">
-                Introduce el código de texto alfanumérico que se muestra debajo del código QR del profesor.
-              </p>
-            </div>
-            <form onSubmit={handleManualSubmit} className="flex gap-2">
-              <input
-                type="text"
-                value={manualToken}
-                onChange={(e) => setManualToken(e.target.value)}
-                placeholder="Ej. mock-qr-token-for-101-12345"
-                className="flex-grow bg-bg-surface border border-bdr-base rounded-xl px-4 py-3 text-sm focus:border-brand-primary outline-none theme-transition"
-              />
+            <div className="mt-10 flex flex-col gap-3">
+              {status.type === 'error' && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="h-12 rounded-xl bg-white text-rose-700 font-bold cursor-pointer"
+                >
+                  Intentar de nuevo
+                </button>
+              )}
               <button
-                type="submit"
-                className="bg-brand-primary hover:bg-brand-hover text-white px-5 rounded-xl text-sm font-semibold shadow shadow-brand-primary/10 hover:scale-[1.02] cursor-pointer"
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className={`h-12 rounded-xl font-bold cursor-pointer ${status.type === 'error' ? 'bg-white/15 text-white' : 'bg-white text-slate-900'}`}
               >
-                Registrar
+                Ver mi asistencia
               </button>
-            </form>
-          </div>
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="w-full">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">Escanea el QR de tu clase</h1>
+              <p className="mt-2 text-txt-muted leading-relaxed">
+                Apunta la cámara al código que proyecta tu docente. Te pediremos tu ubicación para confirmar que estás en el plantel.
+              </p>
+            </div>
+
+            {status.type === 'loading' && (
+              <div role="status" aria-live="polite" className="w-full mt-6 flex items-center gap-3 rounded-2xl border border-brand-primary/25 bg-brand-primary/5 px-4 py-3 text-sm text-brand-primary">
+                <RefreshCw className="w-5 h-5 shrink-0 animate-spin" aria-hidden="true" />
+                {status.message}
+              </div>
+            )}
+
+            {status.type === 'error' && scanning && (
+              <div role="alert" className="w-full mt-6 flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+                <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+                {status.message}
+              </div>
+            )}
+
+            {scanning ? (
+              <div className="w-full mt-6 bg-bg-card border border-bdr-base rounded-[28px] p-4 relative overflow-hidden">
+                <div id={containerId} className="w-full rounded-2xl overflow-hidden bg-bg-surface aspect-square [&_video]:object-cover [&_a]:hidden [&_button]:bg-brand-primary [&_button]:text-white [&_button]:px-4 [&_button]:py-2 [&_button]:rounded-xl [&_button]:font-semibold [&_button]:cursor-pointer [&_select]:bg-bg-card [&_select]:border [&_select]:border-bdr-base [&_select]:rounded-xl [&_select]:py-2 [&_select]:px-3"></div>
+                {/* Marco de encuadre */}
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none w-48 h-48" aria-hidden="true">
+                  <span className="w-6 h-6 border-t-4 border-l-4 border-white absolute top-0 left-0 rounded-tl-xl" />
+                  <span className="w-6 h-6 border-t-4 border-r-4 border-white absolute top-0 right-0 rounded-tr-xl" />
+                  <span className="w-6 h-6 border-b-4 border-l-4 border-white absolute bottom-0 left-0 rounded-bl-xl" />
+                  <span className="w-6 h-6 border-b-4 border-r-4 border-white absolute bottom-0 right-0 rounded-br-xl" />
+                </div>
+              </div>
+            ) : (
+              <div className="w-full mt-6 bg-bg-card border border-bdr-base rounded-[28px] p-8 text-center">
+                <QrCode className="w-10 h-10 mx-auto text-brand-primary" aria-hidden="true" />
+                <p className="mt-4 font-semibold">La cámara está detenida</p>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="mt-5 w-full h-12 bg-brand-primary hover:bg-brand-hover text-white font-bold rounded-xl cursor-pointer"
+                >
+                  Encender cámara
+                </button>
+              </div>
+            )}
+
+            {scanning && (
+              <form onSubmit={handleManualSubmit} className="w-full mt-8 pt-6 border-t border-bdr-base">
+                <label htmlFor="manual-token" className="font-semibold text-sm">¿No funciona la cámara?</label>
+                <p className="text-sm text-txt-muted mt-1">Escribe el código de respaldo que aparece debajo del QR.</p>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    id="manual-token"
+                    type="text"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={manualToken}
+                    onChange={(e) => setManualToken(e.target.value)}
+                    placeholder="Código de respaldo"
+                    className="flex-1 min-w-0 bg-bg-surface border border-bdr-base rounded-xl px-4 h-12 text-sm outline-none font-mono"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-brand-primary hover:bg-brand-hover text-white px-5 h-12 rounded-xl text-sm font-semibold cursor-pointer"
+                  >
+                    Registrar
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="w-full mt-8 flex items-center gap-3 text-sm text-txt-muted">
+              <img src={rhinoMascot} alt="" aria-hidden="true" className="w-10 h-10 object-contain shrink-0" />
+              Mantén el celular quieto y el código completo dentro del marco.
+            </div>
+          </>
         )}
       </main>
-
       {/* Confetti Overlay */}
       {confettiParticles.length > 0 && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden z-[999]">

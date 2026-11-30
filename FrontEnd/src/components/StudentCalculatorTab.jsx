@@ -48,7 +48,7 @@ export default function StudentCalculatorTab({ studentData }) {
     return {
       label: 'Sin Derecho a Examen (Peligro)',
       color: 'text-rose-500 bg-rose-500/10 border-rose-500/20',
-      icon: <AlertTriangle className="w-5 h-5 text-rose-500 animate-bounce" />,
+      icon: <AlertTriangle className="w-5 h-5 text-rose-500" />,
       desc: '¡Cuidado! Tu porcentaje de asistencia proyectado es inferior al 80% mínimo requerido para examen ordinario.'
     };
   };

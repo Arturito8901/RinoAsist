@@ -1,17 +1,19 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,300..800;1,62..125,400..700&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Neutros ligeramente teñidos hacia el azul rey de la marca (en vez de grises
+   "slate" genéricos), para que fondos, bordes y textos se sientan de la misma familia. */
 :root {
   --background-base: #ffffff;
-  --background-surface: #f8fafc;
+  --background-surface: #f4f6fb;
   --background-card: #ffffff;
-  --text-base: #0f172a;
-  --text-muted: #475569;
-  --text-subtle: #5b6b80; /* un poco más oscuro: cumple contraste AA sobre fondos claros */
-  --border-base: #e2e8f0;
-  --border-subtle: #f1f5f9;
+  --text-base: #0e1a33;
+  --text-muted: #46536d;
+  --text-subtle: #5a6884; /* cumple contraste AA sobre fondos claros */
+  --border-base: #dfe4ee;
+  --border-subtle: #eef1f7;
   --brand-primary: #0052cc; /* Azul Rey */
   --brand-hover: #0043a8;
   --brand-light: #eff6ff;
@@ -34,7 +36,7 @@
 }
 
 @theme {
-  --font-sans: 'Outfit', sans-serif;
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
   
   /* Semantic theme variables mapped to classes */
   --color-bg-base: var(--background-base);
@@ -57,7 +59,8 @@
   --animate-pulse-slow: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-fade-in: fade-in 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
   --animate-fadeIn: fade-in 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  --animate-scale-in: scale-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  /* Salida exponencial (sin rebote): los modales aparecen firmes, no "saltan". */
+  --animate-scale-in: scale-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   --animate-laser-scan: laser-scan 2.5s ease-in-out infinite;
   --animate-fade-in-out: fade-in-out 10s ease-in-out infinite;
 
@@ -92,7 +95,8 @@
 html, body {
   margin: 0;
   padding: 0;
-  font-family: 'Outfit', sans-serif;
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
   background-color: var(--background-base);
   color: var(--text-base);
   overflow-x: hidden;
@@ -168,20 +172,21 @@ table td, table th {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: var(--border-base);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--text-subtle);
+  background-clip: padding-box;
 }
 
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+html {
+  scrollbar-color: var(--border-base) transparent;
+  accent-color: var(--brand-primary);
+  caret-color: var(--brand-primary);
 }
 
 .sidebar-transition {
@@ -219,22 +224,16 @@ table td, table th {
   opacity: 1;
 }
 
-/* Glassmorphism modals utility */
+/* Modales: superficie sólida con sombra real (antes vidrio esmerilado decorativo,
+   que además bajaba el contraste del texto sobre lo que hubiera detrás). */
 .glass-modal {
-  background-color: rgba(255, 255, 255, 0.75) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.45) !important;
-  box-shadow: 0 10px 40px 0 rgba(0, 0, 0, 0.08) !important;
-  transition: background-color 0.3s ease, border-color 0.3s ease;
+  background-color: var(--background-card) !important;
+  border: 1px solid var(--border-base) !important;
+  box-shadow: 0 1px 2px rgba(14, 26, 51, 0.06), 0 24px 48px -16px rgba(14, 26, 51, 0.28) !important;
 }
 
 .dark .glass-modal {
-  background-color: rgba(21, 30, 54, 0.7) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: 0 12px 50px 0 rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 28px 56px -16px rgba(0, 0, 0, 0.65) !important;
 }
 
 /* Premium soft inputs focus glow */
@@ -276,9 +275,10 @@ select option {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
+/* "Cancelar" no es una acción destructiva: su hover es neutro, no rojo. */
 .btn-secondary:hover {
-  border-color: rgba(244, 63, 94, 0.3) !important;
-  background-color: rgba(244, 63, 94, 0.08) !important;
-  color: #f43f5e !important;
+  border-color: var(--text-subtle) !important;
+  background-color: var(--background-surface) !important;
+  color: var(--text-base) !important;
 }
 

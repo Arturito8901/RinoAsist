@@ -663,13 +663,13 @@ export default function DesersionTab({ adminData, selectedWeek, setSelectedWeek 
           <head>
             <title>Reporte de Deserción y Asistencia - ${groupName}</title>
             <style>
-              @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+              @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
               * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 color-adjust: exact !important;
               }
-              body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
+              body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
               .header { border-bottom: 3px double #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
               .title-area { flex-grow: 1; }
               .title { font-size: 19px; font-weight: 800; color: #0052cc; letter-spacing: -0.5px; }
@@ -966,13 +966,13 @@ export default function DesersionTab({ adminData, selectedWeek, setSelectedWeek 
         <head>
           <title>Bitácora de Observaciones - ${student.name}</title>
           <style>
-            @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
             * {
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
               color-adjust: exact !important;
             }
-            body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
+            body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
             .header { border-bottom: 3px double #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
             .title-area { flex-grow: 1; }
             .title { font-size: 19px; font-weight: 800; color: #0052cc; letter-spacing: -0.5px; }

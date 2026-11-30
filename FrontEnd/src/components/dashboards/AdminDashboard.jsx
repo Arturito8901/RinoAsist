@@ -8,18 +8,16 @@ import DesersionTab from '../DesersionTab';
 import JustificantesTab from '../JustificantesTab';
 import GruposTab from '../GruposTab';
 import AsignacionesTab from '../AsignacionesTab';
-import rhinoMascot from '../../assets/rhino_mascot.png';
 import rinoasistBanner from '../../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
 import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';
-import roleAdmin from '../../assets/role_admin.png';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   BarChart, Bar, Cell
 } from 'recharts';
 import { 
   LogOut, Calendar, Users, QrCode, 
-  TrendingUp, AlertTriangle, RefreshCw, 
+  AlertTriangle, RefreshCw,
   ShieldAlert, UserCheck, Layers, ChevronDown, FileText, Download, Mail, BookOpen, Trash2, UserX,
   Clock, CheckCircle2, CheckCircle, Edit, Lock, Unlock, CalendarRange, UploadCloud, FileSpreadsheet, ArrowRight
 } from 'lucide-react';
@@ -434,13 +432,6 @@ export default function AdminDashboard({ user }) {
     }));
   };
 
-  const getMascotMessage = () => {
-    if (adminData?.kpis) {
-      return `¡Hola, Administrador! El promedio general escolar es de ${adminData.kpis.avgAttendance}. Monitorea las alertas para prevenir la deserción escolar. 🦏📊`;
-    }
-    return `¡Hola! Bienvenido al portal escolar de RinoAsist. 🦏`;
-  };
-
   const [exportingPDF, setExportingPDF] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportSuccessMessage, setExportSuccessMessage] = useState('');
@@ -450,7 +441,7 @@ export default function AdminDashboard({ user }) {
   const renderCSSChartHTML = (dailyData, chartTitle) => {
     if (!dailyData || dailyData.length === 0) return '';
     return `
-      <div style="margin: 15px 0 25px 0; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f8fafc; page-break-inside: avoid; font-family: 'Outfit', sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
+      <div style="margin: 15px 0 25px 0; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f8fafc; page-break-inside: avoid; font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
         <div style="font-size: 13px; font-weight: 700; color: #0052cc; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">${chartTitle}</div>
         <div style="display: flex; align-items: flex-end; justify-content: space-between; height: 120px; border-left: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; padding-left: 10px; padding-bottom: 8px; margin-bottom: 8px;">
           ${dailyData.map(d => {
@@ -476,7 +467,7 @@ export default function AdminDashboard({ user }) {
   const renderCSSSubjectChartHTML = (subjects, chartTitle = "Desglose de Asistencia por Materia") => {
     if (!subjects || subjects.length === 0) return '';
     return `
-      <div style="margin: 15px 0 25px 0; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f8fafc; page-break-inside: avoid; font-family: 'Outfit', sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
+      <div style="margin: 15px 0 25px 0; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f8fafc; page-break-inside: avoid; font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
         <div style="font-size: 13px; font-weight: 700; color: #0052cc; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">${chartTitle}</div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
           ${subjects.map(sub => {
@@ -509,13 +500,13 @@ export default function AdminDashboard({ user }) {
           <head>
             <title>Reporte de Asistencia General - ${weekLabel}</title>
             <style>
-              @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+              @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
               * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 color-adjust: exact !important;
               }
-              body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
+              body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
               .header { border-bottom: 3px double #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
               .title-area { flex-grow: 1; }
               .title { font-size: 24px; font-weight: 800; color: #0052cc; letter-spacing: -0.5px; }
@@ -802,13 +793,13 @@ export default function AdminDashboard({ user }) {
           <head>
             <title>Reporte de Asistencia - ${semesterName} Semestre</title>
             <style>
-              @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+              @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
               * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 color-adjust: exact !important;
               }
-              body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; }
+              body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; }
               .header { border-bottom: 2px solid #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
               .title-area { flex-grow: 1; }
               .title { font-size: 22px; font-weight: bold; color: #0052cc; }
@@ -1063,13 +1054,13 @@ export default function AdminDashboard({ user }) {
           <head>
             <title>Ficha de Asistencia - ${group.name}</title>
             <style>
-              @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+              @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
               * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 color-adjust: exact !important;
               }
-              body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; }
+              body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; }
               .header { border-bottom: 2px solid #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
               .title-area { flex-grow: 1; }
               .title { font-size: 20px; font-weight: bold; color: #0052cc; }
@@ -2434,12 +2425,13 @@ export default function AdminDashboard({ user }) {
                          .join('');
     
     const colors = [
-      'from-blue-500 to-indigo-600',
-      'from-emerald-400 to-teal-600',
-      'from-purple-500 to-pink-600',
-      'from-amber-400 to-orange-600',
-      'from-rose-500 to-red-600',
-      'from-indigo-400 to-cyan-600'
+      // Tonos sólidos y sobrios para las iniciales (antes degradados de colores neón)
+      'from-[#1f4fa8] to-[#1f4fa8]',
+      'from-[#0f766e] to-[#0f766e]',
+      'from-[#5b4b8a] to-[#5b4b8a]',
+      'from-[#9a5b13] to-[#9a5b13]',
+      'from-[#a3343a] to-[#a3343a]',
+      'from-[#2f5d7c] to-[#2f5d7c]'
     ];
     const code = name.charCodeAt(0) + (name.charCodeAt(1) || 0);
     const gradient = colors[code % colors.length];
@@ -2683,13 +2675,13 @@ export default function AdminDashboard({ user }) {
         <head>
           <title>Reporte de Docente - ${tName}</title>
           <style>
-            @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
             * {
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
               color-adjust: exact !important;
             }
-            body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
+            body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
             .header { border-bottom: 3px double #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
             .title-area { flex-grow: 1; }
             .title { font-size: 22px; font-weight: 800; color: #0052cc; letter-spacing: -0.5px; }
@@ -3341,7 +3333,7 @@ export default function AdminDashboard({ user }) {
           <div>
             <h2 className="text-3xl font-extrabold tracking-tight">Panel de Control</h2>
             <p className="text-txt-muted text-sm mt-1">
-              Bienvenido de nuevo, <span className="font-semibold text-txt-base">{user.name}</span>. Gestiona tus actividades.
+              Coordinación ISC · <span className="font-semibold text-txt-base">{user.name}</span>
             </p>
           </div>
           
@@ -3446,36 +3438,6 @@ export default function AdminDashboard({ user }) {
               <span>Volver al ciclo actual ({getRealSchoolCycle()})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
-        )}
-
-        {/* Welcome Header Card (Only on resumen tab) */}
-        {activeTab === 'resumen' && (
-          <div className="bg-bg-card border border-bdr-base p-6 rounded-3xl shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 theme-transition text-left relative overflow-hidden mb-8">
-            <div className={`absolute -inset-[1px] bg-gradient-to-r from-brand-primary/10 to-blue-500/10 rounded-3xl -z-10`}></div>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4.5 flex-grow">
-              <div className="relative shrink-0">
-                <div className="absolute -inset-1 bg-gradient-to-tr from-brand-primary to-blue-500 rounded-full blur opacity-25 animate-pulse"></div>
-                <img 
-                  src={roleAdmin} 
-                  alt="Role Icon" 
-                  className="relative w-20 h-20 object-contain drop-shadow-md" 
-                />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xl font-bold">¡Hola de nuevo, {user.name.split(' ')[0]}!</h3>
-                <p className="text-sm text-txt-muted max-w-md leading-relaxed">
-                  Aquí tienes un resumen global del rendimiento de asistencia de la institución.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 bg-bg-surface/50 border border-bdr-base/60 p-3.5 rounded-2xl max-w-sm w-full lg:w-96 theme-transition hover:border-brand-primary/30 relative">
-              <img src={rhinoMascot} alt="Rino" className="w-14 h-14 object-contain shrink-0 drop-shadow-md animate-pulse" />
-              <div className="text-[11px] leading-relaxed font-semibold text-txt-muted text-left flex-grow">
-                {getMascotMessage()}
-              </div>
-            </div>
           </div>
         )}
 
@@ -3857,65 +3819,35 @@ export default function AdminDashboard({ user }) {
               </div>
             ) : (
               <>
-                {/* KPIs */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="bg-bg-card border border-bdr-base p-5 rounded-2xl shadow-sm theme-transition">
-                  <div className="flex justify-between items-start mb-3">
-                    <span className="text-xs font-bold text-txt-subtle uppercase tracking-wider">Asistencia Promedio</span>
-                    <div className="bg-brand-primary/10 text-brand-primary p-1.5 rounded-lg border border-brand-primary/10">
-                      <UserCheck className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-3xl font-extrabold text-txt-base">{adminData.kpis.avgAttendance}</div>
-                  <div className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-450 font-semibold mt-1">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>+0.5% esta semana</span>
-                  </div>
+                {/* KPIs: una banda continua (no cuatro tarjetas iguales con ícono) */}
+              <section aria-label="Indicadores del ciclo" className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-bdr-base border border-bdr-base rounded-2xl overflow-hidden">
+                <div className="bg-bg-card px-6 py-5">
+                  <p className="text-sm font-semibold text-txt-muted">Asistencia promedio</p>
+                  <p className="mt-2 text-4xl font-bold tracking-[-0.02em] tabular-nums text-txt-base">{adminData.kpis.avgAttendance}</p>
+                  <p className="mt-1 text-xs text-txt-muted">Semana seleccionada</p>
                 </div>
-
-                <div className="bg-bg-card border border-bdr-base p-5 rounded-2xl shadow-sm theme-transition">
-                  <div className="flex justify-between items-start mb-3">
-                    <span className="text-xs font-bold text-txt-subtle uppercase tracking-wider">Alumnos en Riesgo</span>
-                    <div className="bg-rose-500/10 text-rose-600 dark:text-rose-450 p-1.5 rounded-lg border border-rose-500/10">
-                      <ShieldAlert className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-3xl font-extrabold text-txt-base">{adminData.kpis.atRisk}</div>
-                  <div className="flex items-center gap-1 text-[10px] text-rose-600 dark:text-rose-455 font-semibold mt-1">
-                    <AlertTriangle className="w-3.5 h-3.5 animate-pulse text-rose-500" />
-                    <span>Tienen asistencia &lt; 80%</span>
-                  </div>
+                <div className="bg-bg-card px-6 py-5">
+                  <p className="text-sm font-semibold text-txt-muted">Alumnos bajo el 80 %</p>
+                  <p className={`mt-2 text-4xl font-bold tracking-[-0.02em] tabular-nums ${Number(adminData.kpis.atRisk) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-txt-base'}`}>{adminData.kpis.atRisk}</p>
+                  <p className="mt-1 text-xs text-txt-muted">{Number(adminData.kpis.atRisk) > 0 ? 'Requieren seguimiento' : 'Sin casos en riesgo'}</p>
                 </div>
-
-                <div 
+                <button
+                  type="button"
                   onClick={() => setActiveTab('grupos')}
-                  className="bg-bg-card border border-bdr-base hover:border-brand-primary/40 p-5 rounded-2xl shadow-sm theme-transition cursor-pointer group"
+                  className="bg-bg-card hover:bg-bg-surface px-6 py-5 text-left cursor-pointer group"
                 >
-                  <div className="flex justify-between items-start mb-3">
-                    <span className="text-xs font-bold text-txt-subtle uppercase tracking-wider group-hover:text-brand-primary transition-colors">Grupos Activos</span>
-                    <div className="bg-brand-primary/10 text-brand-primary p-1.5 rounded-lg border border-brand-primary/10 group-hover:scale-105 transition-transform">
-                      <Layers className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-3xl font-extrabold text-txt-base">{adminData.kpis.activeGroups}</div>
-                  <div className="text-[10px] text-brand-primary font-semibold mt-1.5 flex items-center gap-1">
-                    <span>Gestionar grupos &rarr;</span>
-                  </div>
+                  <p className="text-sm font-semibold text-txt-muted">Grupos activos</p>
+                  <p className="mt-2 text-4xl font-bold tracking-[-0.02em] tabular-nums text-txt-base">{adminData.kpis.activeGroups}</p>
+                  <p className="mt-1 text-xs font-semibold text-brand-primary inline-flex items-center gap-1">
+                    Gestionar grupos <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </p>
+                </button>
+                <div className="bg-bg-card px-6 py-5">
+                  <p className="text-sm font-semibold text-txt-muted">Alumnos inscritos</p>
+                  <p className="mt-2 text-4xl font-bold tracking-[-0.02em] tabular-nums text-txt-base">{adminData.kpis.totalStudents}</p>
+                  <p className="mt-1 text-xs text-txt-muted">En el ciclo actual</p>
                 </div>
-
-                <div className="bg-bg-card border border-bdr-base p-5 rounded-2xl shadow-sm theme-transition">
-                  <div className="flex justify-between items-start mb-3">
-                    <span className="text-xs font-bold text-txt-subtle uppercase tracking-wider">Alumnos Totales</span>
-                    <div className="bg-brand-primary/10 text-brand-primary p-1.5 rounded-lg border border-brand-primary/10">
-                      <Users className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-3xl font-extrabold text-txt-base">{adminData.kpis.totalStudents}</div>
-                  <div className="text-[10px] text-txt-subtle font-semibold mt-1.5">
-                    Inscritos en el ciclo actual
-                  </div>
-                </div>
-              </div>
+              </section>
 
               {/* Filters & Header */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-bg-card border border-bdr-base p-6 rounded-2xl shadow-sm theme-transition">

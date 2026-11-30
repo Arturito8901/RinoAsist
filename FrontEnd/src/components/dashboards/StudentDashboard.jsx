@@ -11,7 +11,6 @@ import rhinoMascot from '../../assets/rhino_mascot.png';
 import rinoasistBanner from '../../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
 import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';
-import roleAlumno from '../../assets/role_alumno.png';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   PieChart, Pie, Cell
@@ -270,14 +269,14 @@ export default function StudentDashboard({ user }) {
       const rateStr = filteredStudentData.kpis.myAttendance || "100%";
       const rate = parseInt(rateStr);
       if (rate >= 85) {
-        return `¡Hola! Rino está muy orgulloso de ti. Tienes un promedio de asistencia de ${rateStr}. ¡Sigue así para conservar tu derecho a examen! 🦏🎉`;
+        return `Vas muy bien: llevas ${rateStr} de asistencia. Así conservas tu derecho a examen en todas tus materias.`;
       } else if (rate >= 80) {
-        return `¡Hola! Vas por buen camino, pero no te confíes. Tu promedio actual es de ${rateStr}. ¡Evita faltar a tus próximas clases! 🦏💪`;
+        return `Llevas ${rateStr} de asistencia, justo arriba del mínimo de 80 %. Una o dos faltas más podrían dejarte en riesgo.`;
       } else {
-        return `¡Alerta! Tu promedio de asistencia de ${rateStr} está por debajo del 80% mínimo requerido. Rino te aconseja subir justificantes pronto. 🦏⚠️`;
+        return `Tu asistencia es de ${rateStr}, por debajo del 80 % mínimo. Si tienes faltas con comprobante, súbelas en «Justificantes» cuanto antes.`;
       }
     }
-    return `¡Hola! Bienvenido al portal escolar de RinoAsist. 🦏`;
+    return 'Aquí verás tu porcentaje de asistencia en cuanto tus docentes pasen lista.';
   };
 
   // Recharts style setup
@@ -295,13 +294,13 @@ export default function StudentDashboard({ user }) {
         <head>
           <title>Reporte de Asistencia - ${user.name}</title>
           <style>
-            @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap');
             * {
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
               color-adjust: exact !important;
             }
-            body { font-family: 'Outfit', sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
+            body { font-family: 'Archivo', 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 40px; background-color: #ffffff; }
             .header { border-bottom: 3px double #0052cc; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
             .title-area { flex-grow: 1; }
             .title { font-size: 22px; font-weight: 800; color: #0052cc; letter-spacing: -0.5px; }
@@ -653,7 +652,7 @@ export default function StudentDashboard({ user }) {
           <div>
             <h2 className="text-3xl font-extrabold tracking-tight">Panel de Control</h2>
             <p className="text-txt-muted text-sm mt-1">
-              Bienvenido de nuevo, <span className="font-semibold text-txt-base">{user.name}</span>. Gestiona tus actividades.
+              <span className="font-semibold text-txt-base">{user.name}</span> · Alumno del ISC
             </p>
           </div>
           
@@ -672,29 +671,10 @@ export default function StudentDashboard({ user }) {
           </div>
         </div>
 
-        {/* Welcome Header Card */}
-        <div className="bg-bg-card border border-bdr-base p-6 rounded-3xl shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 theme-transition text-left relative overflow-hidden mb-8">
-          <div className="absolute -inset-[1px] bg-gradient-to-r from-brand-primary/10 to-blue-500/10 rounded-3xl -z-10"></div>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4.5 flex-grow">
-            <div className="relative shrink-0">
-              <div className="absolute -inset-1 bg-gradient-to-tr from-brand-primary to-blue-500 rounded-full blur opacity-25 animate-pulse"></div>
-              <img src={roleAlumno} alt="Role Icon" className="relative w-20 h-20 object-contain drop-shadow-md" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-xl font-bold">¡Hola de nuevo, {user.name.split(' ')[0]}!</h3>
-              <p className="text-sm text-txt-muted max-w-md leading-relaxed">
-                Monitorea tu porcentaje de asistencia por materia y mantente al corriente.
-              </p>
-            </div>
-          </div>
-
-          {/* Mascot Interactive Panel */}
-          <div className="flex items-center gap-3 bg-bg-surface/50 border border-bdr-base/60 p-3.5 rounded-2xl max-w-sm w-full lg:w-96 theme-transition hover:border-brand-primary/30 relative">
-            <img src={rhinoMascot} alt="Rino" className="w-14 h-14 object-contain shrink-0 drop-shadow-md animate-pulse" />
-            <div className="text-[11px] leading-relaxed font-semibold text-txt-muted text-left flex-grow">
-              {getMascotMessage()}
-            </div>
-          </div>
+        {/* Aviso de Rino: tu situación en una línea, con el tono según tu porcentaje */}
+        <div role="status" className="flex items-center gap-4 bg-bg-card border border-bdr-base rounded-2xl px-5 py-4 mb-8 text-left">
+          <img src={rhinoMascot} alt="" aria-hidden="true" className="w-12 h-12 object-contain shrink-0" />
+          <p className="text-sm leading-relaxed text-txt-base">{getMascotMessage()}</p>
         </div>
 
         {/* Dynamic Views based on tab */}
@@ -1128,7 +1108,6 @@ export default function StudentDashboard({ user }) {
                   alt="Código QR Offline" 
                   className="w-44 h-44 object-contain transition-all duration-300"
                 />
-                <div className="absolute left-0 right-0 h-0.5 bg-emerald-500/80 shadow-md shadow-emerald-500 animate-bounce top-1/2"></div>
               </div>
             </div>
 
@@ -1161,7 +1140,7 @@ export default function StudentDashboard({ user }) {
           <div className="glass-modal rounded-2xl max-w-md w-full p-6 space-y-4 theme-transition relative text-left">
             <div className="flex items-center gap-2.5 pb-2 border-b border-bdr-base/60">
               {confirmModal.isDanger ? (
-                <AlertTriangle className="text-rose-500 w-5.5 h-5.5 shrink-0 animate-bounce" />
+                <AlertTriangle className="text-rose-500 w-5.5 h-5.5 shrink-0" />
               ) : (
                 <CheckCircle2 className="text-brand-primary w-5.5 h-5.5 shrink-0" />
               )}

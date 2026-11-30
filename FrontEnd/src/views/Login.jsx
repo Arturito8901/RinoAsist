@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, getSchoolCycle } from '../services/api';
-import { Calendar, Lock, Mail, AlertCircle, ArrowRight, Loader2, Info, Layers, QrCode, Eye, EyeOff, Check, X, Users, CheckCircle2, TrendingUp, BookOpen, Clock, FileText, Award, ShieldAlert, Bell, UserCheck } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowRight, Loader2, Info, Eye, EyeOff, Check, X, UserCheck } from 'lucide-react';
 
 
 import ThemeToggle from '../components/ThemeToggle';
@@ -9,47 +9,6 @@ import { useTheme } from '../context/ThemeContext';
 import rinoasistBanner from '../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../assets/rinoasist_banner_dark.png';
 import rhinoSilhouette from '../assets/rhino_silhouette.png';
-
-const floatingPool = [
-  { Icon: Calendar, label: "Bitácora", color: "text-brand-primary", animateClass: "animate-float" },
-  { Icon: QrCode, label: "Módulo QR", color: "text-emerald-555 dark:text-emerald-400", animateClass: "animate-float-reverse" },
-  { Icon: Users, label: "Alumnos", color: "text-indigo-500", animateClass: "animate-float" },
-  { Icon: CheckCircle2, label: "Asistencias", color: "text-sky-500", animateClass: "animate-float-reverse" },
-  { Icon: TrendingUp, label: "Deserción", color: "text-rose-500", animateClass: "animate-float-reverse" },
-  { Icon: BookOpen, label: "Materias", color: "text-amber-500", animateClass: "animate-float" },
-  { Icon: Clock, label: "Horarios", color: "text-cyan-500", animateClass: "animate-float-reverse" },
-  { Icon: FileText, label: "Reportes", color: "text-teal-500", animateClass: "animate-float" },
-  { Icon: Award, label: "Desempeño", color: "text-yellow-500", animateClass: "animate-float-reverse" },
-  { Icon: ShieldAlert, label: "Alertas", color: "text-orange-500", animateClass: "animate-float" },
-  { Icon: Bell, label: "Avisos", color: "text-purple-500", animateClass: "animate-float-reverse" },
-  { Icon: UserCheck, label: "Pase Lista", color: "text-lime-500", animateClass: "animate-float" },
-];
-
-function FloatingWidget({ positionClass, delay, initialIndex }) {
-  const [index, setIndex] = useState(initialIndex);
-  
-  const handleAnimationIteration = () => {
-    setIndex((prevIndex) => (prevIndex + 1) % floatingPool.length);
-  };
-
-  const item = floatingPool[index];
-  const { Icon, label, color, animateClass } = item;
-
-  return (
-    <div 
-      aria-hidden="true"
-      className={`absolute ${positionClass} hidden xl:block z-0 animate-fade-in-out select-none pointer-events-none`}
-      style={{ animationDelay: delay, animationDuration: '12s' }}
-      onAnimationIteration={handleAnimationIteration}
-    >
-      <div className={`flex flex-col items-center bg-bg-card/40 backdrop-blur-md border border-bdr-base/60 p-4 rounded-2xl shadow-xl ${animateClass} ${color} hover:border-brand-primary/20 transition-colors w-24`}>
-        <Icon className="w-8 h-8" />
-        <span className="text-[9px] font-extrabold mt-2 text-txt-muted uppercase tracking-wider">{label}</span>
-      </div>
-    </div>
-  );
-}
-
 
 export default function Login() {
   const navigate = useNavigate();
@@ -185,74 +144,68 @@ export default function Login() {
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   return (
-    <div className="min-h-screen bg-bg-base text-txt-base flex flex-col justify-center items-center p-6 relative overflow-hidden theme-transition isolate">
-      {/* Absolute Theme Toggle at top right */}
-      <div className="absolute top-6 right-6 z-50">
-        <ThemeToggle />
-      </div>
-
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-primary/5 rounded-full blur-3xl -z-10 animate-pulse-slow"></div>
-      <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl -z-10 animate-float-slow"></div>
-
-      {/* Grayscale Rhino Watermark on the right side */}
-      <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[85vw] h-[85vh] lg:w-[48vw] lg:h-[95vh] opacity-[0.16] dark:opacity-[0.06] pointer-events-none select-none -z-20 grayscale contrast-75 mix-blend-multiply dark:mix-blend-screen dark:invert transition-opacity duration-300">
+    <div className="min-h-screen bg-bg-base text-txt-base grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:p-4">
+      {/* Panel institucional (sólo escritorio): una pieza flotante dentro de la página, no un corte a sangre */}
+      <aside className="hidden lg:flex relative overflow-hidden rounded-[28px] bg-[#0b1f4d] dark:bg-[#10275c] dark:ring-1 dark:ring-white/10 shadow-[0_30px_60px_-30px_rgba(11,31,77,0.55)] text-white flex-col justify-between p-12 xl:p-14">
         <img
           src={rhinoSilhouette}
           alt=""
           aria-hidden="true"
           decoding="async"
-          className="w-full h-full object-contain object-right"
+          className="absolute -right-24 bottom-0 w-[115%] max-w-none opacity-[0.10] invert pointer-events-none select-none"
         />
-      </div>
-
-      {/* Floating Decorative Elements with staggered fade-in-out loops (Alternating Icons in Background) */}
-      <FloatingWidget positionClass="left-[5%] top-[10%]" delay="0s" initialIndex={0} />
-      <FloatingWidget positionClass="left-[25%] top-[8%]" delay="1s" initialIndex={1} />
-      <FloatingWidget positionClass="left-[55%] top-[6%]" delay="2s" initialIndex={2} />
-      <FloatingWidget positionClass="right-[15%] top-[12%]" delay="3s" initialIndex={3} />
-      <FloatingWidget positionClass="left-[8%] top-[38%]" delay="4s" initialIndex={4} />
-      <FloatingWidget positionClass="left-[22%] top-[45%]" delay="5s" initialIndex={5} />
-      <FloatingWidget positionClass="right-[20%] top-[40%]" delay="6s" initialIndex={6} />
-      <FloatingWidget positionClass="right-[8%] top-[35%]" delay="7s" initialIndex={7} />
-      <FloatingWidget positionClass="left-[12%] bottom-[12%]" delay="8s" initialIndex={8} />
-      <FloatingWidget positionClass="left-[35%] bottom-[8%]" delay="9s" initialIndex={9} />
-      <FloatingWidget positionClass="right-[30%] bottom-[10%]" delay="10s" initialIndex={10} />
-      <FloatingWidget positionClass="right-[10%] bottom-[15%]" delay="11s" initialIndex={11} />
-
-
-
-
-
-      {/* Centered Login Form */}
-      <div className="w-full max-w-md relative z-10">
-        {/* Logo and Header */}
-        <div className="text-center mb-6 flex flex-col items-center">
-          <div className="flex justify-center mb-3 cursor-pointer hover:scale-102 transition-transform" onClick={() => navigate('/')}>
-            <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist Logo" className="h-11 w-auto object-contain" />
-          </div>
-          <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-txt-base">
-            Bienvenido a RinoAsist
-          </h2>
-          <p className="text-txt-muted mt-1 text-xs lg:text-sm">
-            Ingresa tus credenciales para acceder al control de asistencias.
-          </p>
-          <div className="flex justify-center gap-2.5 mt-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[9px] text-brand-primary font-bold bg-brand-primary/10 border border-brand-primary/15 px-2.5 py-0.5 rounded-full select-none">
-              <Layers className="w-3 h-3 text-brand-primary" />
-              Ciclo Escolar: {getSchoolCycle()}
-            </span>
+        <div className="relative flex items-center gap-4">
+          <img src="/isc_logo.jpg" alt="Escudo de Ingeniería en Sistemas Computacionales" className="h-14 w-auto rounded-lg bg-white" />
+          <div>
+            <p className="font-bold text-lg leading-tight">Ingeniería en Sistemas Computacionales</p>
+            <p className="text-sm text-blue-100/80">TESCI · Ciclo {getSchoolCycle()}</p>
           </div>
         </div>
 
-        {/* Login Card */}
-        <div className="bg-bg-card/75 dark:bg-bg-card/65 backdrop-blur-xl border border-bdr-base/80 p-8 rounded-3xl shadow-2xl theme-transition relative">
-          <div className={`absolute -inset-[1px] bg-gradient-to-r transition-all duration-500 rounded-3xl -z-10 pointer-events-none ${
-            focusedField === 'email' ? 'from-brand-primary/45 to-blue-400/35 blur-[2px]' :
-            focusedField === 'password' ? 'from-indigo-500/45 to-brand-primary/35 blur-[2px]' :
-            'from-brand-primary/20 to-blue-500/20'
-          }`}></div>
+        <div className="relative max-w-md">
+          <h1 className="text-4xl xl:text-5xl font-extrabold leading-[1.05] tracking-[-0.03em] text-balance">
+            Tu asistencia, clase por clase.
+          </h1>
+          <dl className="mt-10 space-y-5 text-[15px]">
+            <div>
+              <dt className="font-semibold">Alumnos</dt>
+              <dd className="text-blue-100/80">Entra con tu correo institucional: número de control@cuautitlan.tecnm.mx</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Docentes y coordinación</dt>
+              <dd className="text-blue-100/80">Usa el correo que te asignó la coordinación del ISC.</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">¿Primera vez?</dt>
+              <dd className="text-blue-100/80">Los alumnos se registran desde la invitación que reciben por correo.</dd>
+            </div>
+          </dl>
+        </div>
 
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="relative self-start text-sm font-semibold text-blue-100/80 hover:text-white cursor-pointer"
+        >
+          ← Volver al inicio
+        </button>
+      </aside>
+
+      {/* Formulario */}
+      <main className="relative flex flex-col justify-center items-center px-5 py-10 sm:px-10">
+        <div className="absolute top-5 right-5">
+          <ThemeToggle />
+        </div>
+
+        <div className="w-full max-w-[400px]">
+          <button type="button" onClick={() => navigate('/')} aria-label="RinoAsist, ir al inicio" className="cursor-pointer">
+            <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist" className="h-10 w-auto object-contain" />
+          </button>
+          <h2 className="mt-8 text-3xl font-bold tracking-[-0.025em]">Iniciar sesión</h2>
+          <p className="text-txt-muted mt-2">Entra a tu panel de asistencias.</p>
+          <p className="lg:hidden text-sm text-txt-muted mt-1">ISC · TESCI · Ciclo {getSchoolCycle()}</p>
+
+          <div className="mt-8">
           <form onSubmit={handleLogin} className="space-y-5" noValidate>
 
               {/* Session expired notice */}
@@ -419,18 +372,17 @@ export default function Login() {
                 )}
               </button>
             </form>
-        </div>
+          </div>
 
-        {/* Back Link */}
-        <div className="text-center mt-6">
           <button
+            type="button"
             onClick={() => navigate('/')}
-            className="text-sm text-txt-subtle hover:text-brand-primary transition-colors font-semibold cursor-pointer"
+            className="lg:hidden mt-8 text-sm text-txt-muted hover:text-brand-primary font-semibold cursor-pointer"
           >
-            ← Volver a la página de bienvenida
+            ← Volver al inicio
           </button>
         </div>
-      </div>
+      </main>
 
       {/* Forgot Password Modal */}
       {showForgotModal && (

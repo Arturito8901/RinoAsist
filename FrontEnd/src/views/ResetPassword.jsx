@@ -1,58 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
-import { Calendar, Lock, AlertCircle, ArrowRight, Loader2, QrCode, Eye, EyeOff, CheckCircle2, Check, X, Users, TrendingUp, BookOpen, Clock, FileText, Award, ShieldAlert, Bell, UserCheck } from 'lucide-react';
-
-
-import ThemeToggle from '../components/ThemeToggle';
-import { useTheme } from '../context/ThemeContext';
-import rinoasistBanner from '../assets/rinoasist_banner.png';
-import rinoasistBannerDark from '../assets/rinoasist_banner_dark.png';
-import rhinoSilhouette from '../assets/rhino_silhouette.png';
-
-const floatingPool = [
-  { Icon: Calendar, label: "Bitácora", color: "text-brand-primary", animateClass: "animate-float" },
-  { Icon: QrCode, label: "Módulo QR", color: "text-emerald-555 dark:text-emerald-400", animateClass: "animate-float-reverse" },
-  { Icon: Users, label: "Alumnos", color: "text-indigo-500", animateClass: "animate-float" },
-  { Icon: CheckCircle2, label: "Asistencias", color: "text-sky-500", animateClass: "animate-float-reverse" },
-  { Icon: TrendingUp, label: "Deserción", color: "text-rose-550 dark:text-rose-450", animateClass: "animate-float-reverse" },
-  { Icon: BookOpen, label: "Materias", color: "text-amber-500", animateClass: "animate-float" },
-  { Icon: Clock, label: "Horarios", color: "text-cyan-500", animateClass: "animate-float-reverse" },
-  { Icon: FileText, label: "Reportes", color: "text-teal-500", animateClass: "animate-float" },
-  { Icon: Award, label: "Desempeño", color: "text-yellow-500", animateClass: "animate-float-reverse" },
-  { Icon: ShieldAlert, label: "Alertas", color: "text-orange-500", animateClass: "animate-float" },
-  { Icon: Bell, label: "Avisos", color: "text-purple-500", animateClass: "animate-float-reverse" },
-  { Icon: UserCheck, label: "Pase Lista", color: "text-lime-500", animateClass: "animate-float" },
-];
-
-function FloatingWidget({ positionClass, delay, initialIndex }) {
-  const [index, setIndex] = useState(initialIndex);
-  
-  const handleAnimationIteration = () => {
-    setIndex((prevIndex) => (prevIndex + 1) % floatingPool.length);
-  };
-
-  const item = floatingPool[index];
-  const { Icon, label, color, animateClass } = item;
-
-  return (
-    <div 
-      className={`absolute ${positionClass} hidden md:block z-0 animate-fade-in-out select-none`}
-      style={{ animationDelay: delay, animationDuration: '12s' }}
-      onAnimationIteration={handleAnimationIteration}
-    >
-      <div className={`flex flex-col items-center bg-bg-card/40 backdrop-blur-md border border-bdr-base/60 p-4 rounded-2xl shadow-xl ${animateClass} ${color} hover:border-brand-primary/20 transition-colors w-24`}>
-        <Icon className="w-8 h-8" />
-        <span className="text-[9px] font-extrabold mt-2 text-txt-muted uppercase tracking-wider">{label}</span>
-      </div>
-    </div>
-  );
-}
-
+import { Lock, AlertCircle, ArrowRight, Loader2, Eye, EyeOff, CheckCircle2, Check, X } from 'lucide-react';
+import AuthLayout from '../components/AuthLayout';
 
 export default function ResetPassword() {
   const navigate = useNavigate();
-  const { isDark } = useTheme();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 
@@ -146,63 +99,16 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-bg-base text-txt-base flex flex-col justify-center items-center p-6 relative overflow-hidden theme-transition isolate">
-      {/* Theme Toggle */}
-      <div className="absolute top-6 right-6 z-50">
-        <ThemeToggle />
-      </div>
-
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-primary/5 rounded-full blur-3xl -z-10 animate-pulse-slow"></div>
-      <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl -z-10 animate-float-slow"></div>
-
-      {/* Watermark */}
-      <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[85vw] h-[85vh] lg:w-[48vw] lg:h-[95vh] opacity-[0.16] dark:opacity-[0.06] pointer-events-none select-none -z-20 grayscale contrast-75 mix-blend-multiply dark:mix-blend-screen dark:invert transition-opacity duration-300">
-        <img 
-          src={rhinoSilhouette} 
-          alt="Rino Marca de Agua" 
-          className="w-full h-full object-contain object-right"
-        />
-      </div>
-
-      {/* Floating Decorative Elements with staggered fade-in-out loops (Alternating Icons in Background) */}
-      <FloatingWidget positionClass="left-[5%] top-[10%]" delay="0s" initialIndex={0} />
-      <FloatingWidget positionClass="left-[25%] top-[8%]" delay="1s" initialIndex={1} />
-      <FloatingWidget positionClass="left-[55%] top-[6%]" delay="2s" initialIndex={2} />
-      <FloatingWidget positionClass="right-[15%] top-[12%]" delay="3s" initialIndex={3} />
-      <FloatingWidget positionClass="left-[8%] top-[38%]" delay="4s" initialIndex={4} />
-      <FloatingWidget positionClass="left-[22%] top-[45%]" delay="5s" initialIndex={5} />
-      <FloatingWidget positionClass="right-[20%] top-[40%]" delay="6s" initialIndex={6} />
-      <FloatingWidget positionClass="right-[8%] top-[35%]" delay="7s" initialIndex={7} />
-      <FloatingWidget positionClass="left-[12%] bottom-[12%]" delay="8s" initialIndex={8} />
-      <FloatingWidget positionClass="left-[35%] bottom-[8%]" delay="9s" initialIndex={9} />
-      <FloatingWidget positionClass="right-[30%] bottom-[10%]" delay="10s" initialIndex={10} />
-      <FloatingWidget positionClass="right-[10%] bottom-[15%]" delay="11s" initialIndex={11} />
-
-
-
-
-
-      {/* Reset Card Container */}
-      <div className="w-full max-w-md relative z-10">
-        {/* Header */}
-        <div className="text-center mb-6 flex flex-col items-center">
-          <div className="flex justify-center mb-3 cursor-pointer hover:scale-102 transition-transform" onClick={() => navigate('/')}>
-            <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist Logo" className="h-11 w-auto object-contain" />
-          </div>
-          <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-txt-base">
-            Nueva Contraseña
-          </h2>
-          <p className="text-txt-muted mt-1 text-xs lg:text-sm">
-            Restablece el acceso a tu cuenta de RinoAsist.
-          </p>
-        </div>
-
-        {/* Card */}
-        <div className="bg-bg-card/75 dark:bg-bg-card/65 backdrop-blur-xl border border-bdr-base/80 p-8 rounded-3xl shadow-2xl theme-transition relative">
-          <div className={`absolute -inset-[1px] bg-gradient-to-r transition-all duration-500 rounded-3xl -z-10 pointer-events-none ${
-            focusedField ? 'from-brand-primary/45 to-blue-400/35 blur-[2px]' : 'from-brand-primary/20 to-blue-500/20'
-          }`}></div>
+    <AuthLayout
+      title="Nueva contraseña"
+      subtitle="Elige una contraseña nueva para recuperar el acceso a tu cuenta."
+      asideTitle="Recupera tu acceso."
+      asideItems={[
+        { term: 'El enlace dura una hora', text: 'Y sirve una sola vez. Si ya lo usaste o caducó, pide otro desde el inicio de sesión.' },
+        { term: 'Tu contraseña', text: 'Mínimo 6 caracteres, con una mayúscula, un número y un símbolo.' },
+      ]}
+    >
+        <div>
 
           {success ? (
             // Success State
@@ -409,16 +315,13 @@ export default function ResetPassword() {
           )}
         </div>
 
-        {/* Back Link */}
-        <div className="text-center mt-6">
-          <button
-            onClick={() => navigate('/login')}
-            className="text-sm text-txt-subtle hover:text-brand-primary transition-colors font-semibold cursor-pointer"
-          >
-            Volver al inicio de sesión
-          </button>
-        </div>
-      </div>
-    </div>
+        <button
+          type="button"
+          onClick={() => navigate('/login')}
+          className="mt-6 text-sm text-brand-primary hover:text-brand-hover font-semibold cursor-pointer"
+        >
+          Volver al inicio de sesión
+        </button>
+    </AuthLayout>
   );
 }
