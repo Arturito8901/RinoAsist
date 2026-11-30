@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AttendanceQr from '../QrCode';
 import { useNavigate } from 'react-router-dom';
 import { api, getSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
@@ -33,6 +34,7 @@ export default function TeacherDashboard({ user }) {
   const [showQRModal, setShowQRModal] = useState(false);
   const [qrCodeTimer, setQrCodeTimer] = useState(30);
   const [qrToken, setQrToken] = useState('');
+  const [qrError, setQrError] = useState('');
   const [loading, setLoading] = useState(true);
   const [isCycleDropdownOpen, setIsCycleDropdownOpen] = useState(false);
 
@@ -128,10 +130,10 @@ export default function TeacherDashboard({ user }) {
   async function loadQrToken(groupId) {
     try {
       const data = await api.generateQrToken(groupId);
-      setQrToken(data.token);
+      setQrToken(data.token); setQrError('');
     } catch (err) {
       console.error("Error generating QR:", err);
-      setQrToken(`mock-qr-token-for-${groupId}-${Date.now()}`);
+      setQrToken(''); setQrError(err.message || 'No se pudo generar el código QR.');
     }
   }
 
@@ -571,11 +573,11 @@ export default function TeacherDashboard({ user }) {
             <div className="bg-white p-6 rounded-2xl inline-block shadow-lg mx-auto relative group">
               <div className="w-48 h-48 bg-slate-50 flex items-center justify-center border border-slate-200 rounded-xl relative overflow-hidden">
                 {qrToken ? (
-                  <img 
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`${window.location.origin}/scan?token=${qrToken}`)}`} 
-                    alt="Código QR de Asistencia" 
-                    className="w-44 h-44 object-contain transition-all duration-300"
-                  />
+                  <AttendanceQr value={`${window.location.origin}/scan?token=${qrToken}`} size={176} alt="Código QR de Asistencia" className="w-44 h-44 object-contain transition-all duration-300" />
+                ) : qrError ? (
+                  <div role="alert" className="px-3 text-center text-xs font-semibold text-rose-600 leading-snug">
+                    {qrError}
+                  </div>
                 ) : (
                   <RefreshCw className="w-8 h-8 text-brand-primary animate-spin" />
                 )}

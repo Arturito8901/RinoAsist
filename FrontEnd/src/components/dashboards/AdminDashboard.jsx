@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DashboardLoadError from '../DashboardLoadError';
 import { api, getSchoolCycle, getRealSchoolCycle, isPastSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
@@ -91,6 +92,8 @@ export default function AdminDashboard({ user }) {
   const navigate = useNavigate();
   const { theme, isDark } = useTheme();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -2978,6 +2981,7 @@ export default function AdminDashboard({ user }) {
   useEffect(() => {
     const loadInitialData = async () => {
       setLoading(true);
+      setLoadError('');
       try {
         const [data, periodos, activePeriod] = await Promise.all([
           api.getAdminSummary({ search: adminSearch, shift: adminShift, week: selectedWeek }),
@@ -2996,12 +3000,13 @@ export default function AdminDashboard({ user }) {
         }
       } catch (err) {
         console.error("Error loading admin summary:", err);
+        setLoadError(err.message || 'No se pudo cargar el panel de control.');
       } finally {
         setLoading(false);
       }
     };
     loadInitialData();
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!loading) {
@@ -3077,6 +3082,16 @@ export default function AdminDashboard({ user }) {
   const gridColor = isDark ? '#1e293b' : '#e2e8f0';
   const primaryChartColor = isDark ? '#3b82f6' : '#0052cc';
   const fontColor = isDark ? '#94a3b8' : '#64748b';
+
+  if (!loading && !adminData) {
+    return (
+      <DashboardLoadError
+        message={loadError}
+        onRetry={() => setReloadKey((k) => k + 1)}
+        onLogout={handleLogout}
+      />
+    );
+  }
 
   if (loading || !adminData) {
     return (

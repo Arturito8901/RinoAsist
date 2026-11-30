@@ -1,6 +1,5 @@
 import jwt from "jsonwebtoken";
-
-const { JWT_SECRET = "secret" } = process.env;
+import { getJwtSecret } from "../config/security.js";
 
 export const authRequired = (req, res, next) => {
   const authHeader = req.headers.authorization || "";
@@ -9,15 +8,27 @@ export const authRequired = (req, res, next) => {
     : null;
 
   if (!token) {
-    return res.status(401).json({ message: "Token no proporcionado" });
+    return res.status(401).json({ message: "Token no proporcionado", code: "TOKEN_MISSING" });
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+
+    // Los tokens de recuperación de contraseña no sirven como sesión.
+    if (decoded.type && decoded.type !== "session") {
+      return res.status(401).json({ message: "Token inválido", code: "TOKEN_INVALID" });
+    }
+
     req.user = decoded;
     return next();
-  } catch {
-    return res.status(401).json({ message: "Token inválido" });
+  } catch (error) {
+    if (error?.name === "TokenExpiredError") {
+      return res.status(401).json({
+        message: "Tu sesión ha expirado. Inicia sesión nuevamente.",
+        code: "TOKEN_EXPIRED",
+      });
+    }
+    return res.status(401).json({ message: "Token inválido", code: "TOKEN_INVALID" });
   }
 };
 

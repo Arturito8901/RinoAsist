@@ -79,16 +79,16 @@ export default function Welcome() {
       <div className="absolute top-1/2 left-1/3 w-[300px] h-[300px] bg-blue-400/5 dark:bg-blue-400/2 rounded-full blur-[85px] -z-10"></div>
 
       {/* Header / Navbar */}
-      <header className="container mx-auto px-6 py-6 flex justify-between items-center border-b border-bdr-base backdrop-blur-md sticky top-0 z-50 bg-bg-base/80 theme-transition">
-        <div className="flex items-center gap-3 cursor-pointer select-none" onClick={() => navigate('/')}>
-          <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist Logo" className="h-10 w-auto object-contain" />
-        </div>
+      <header className="container mx-auto px-4 sm:px-6 py-4 sm:py-6 flex justify-between items-center gap-3 border-b border-bdr-base backdrop-blur-md sticky top-0 z-50 bg-bg-base/80 theme-transition">
+        <button type="button" aria-label="RinoAsist, ir al inicio" className="flex items-center gap-3 cursor-pointer select-none min-w-0" onClick={() => navigate('/')}>
+          <img src={isDark ? rinoasistBannerDark : rinoasistBanner} alt="RinoAsist" className="h-8 sm:h-10 w-auto object-contain" />
+        </button>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <ThemeToggle />
-          <button 
+          <button
             onClick={() => navigate('/login')}
-            className="relative group overflow-hidden bg-brand-primary hover:bg-brand-hover text-white font-semibold px-6 py-2.5 rounded-xl transition-all duration-350 shadow-md hover:shadow-xl hover:shadow-brand-primary/20 cursor-pointer"
+            className="relative group overflow-hidden bg-brand-primary hover:bg-brand-hover text-white font-semibold px-4 sm:px-6 py-2.5 rounded-xl transition-all duration-350 shadow-md hover:shadow-xl hover:shadow-brand-primary/20 cursor-pointer whitespace-nowrap text-sm sm:text-base"
           >
             <span className="flex items-center gap-2">
               Iniciar Sesión

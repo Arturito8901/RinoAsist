@@ -1,8 +1,15 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { runQuery, sql } from "../config/db.js";
+import { runQuery, sql, withTransaction } from "../config/db.js";
 import { sendRecoveryEmail, sendInvitationEmail } from "../services/email.service.js";
 import crypto from "crypto";
+import {
+  getJwtSecret,
+  getTokenTtlHours,
+  getDevSupportLogin,
+  passwordFingerprint,
+  validatePasswordPolicy,
+} from "../config/security.js";
 
 const LOGIN_QUERY = `
   SELECT
@@ -22,7 +29,7 @@ const CHECK_EMAIL_QUERY = `
 `;
 
 const GET_USER_BY_EMAIL_QUERY = `
-  SELECT usuario_id, nombre_completo, correo 
+  SELECT usuario_id, nombre_completo, correo, password_hash
   FROM dbo.Usuarios 
   WHERE correo = @correo AND activo = 1
 `;
@@ -57,9 +64,10 @@ const ROLE_MAP = {
 
 const ALLOWED_REGISTER_ROLES = Object.keys(ROLE_MAP);
 
-const { JWT_SECRET = "secret", TOKEN_TTL_HOURS = 8 } = process.env;
+const DUMMY_HASH = bcrypt.hashSync("rinoasist-timing-guard", 10);
 
-const normalizeEmail = (email = "") => email.trim().toLowerCase();
+const normalizeEmail = (email = "") => String(email).trim().toLowerCase();
+const isValidEmail = (email = "") => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 const normalizeBaseUrl = (url = "") => url.replace(/\/+$/, "");
@@ -105,73 +113,66 @@ const buildTokenResponse = (user) => {
     email: user.correo,
   };
 
-  const token = jwt.sign(payload, JWT_SECRET, {
-    expiresIn: `${TOKEN_TTL_HOURS}h`,
+  const token = jwt.sign({ ...payload, type: "session" }, getJwtSecret(), {
+    expiresIn: `${getTokenTtlHours()}h`,
   });
 
   return { token, user: payload };
+};
+
+const tryDevSupportLogin = async (correo, password) => {
+  const support = getDevSupportLogin();
+  if (!support) return null;
+  if (correo !== "devteam@rinoasist.edu.mx" && correo !== "docenteteam@rinoasist.edu.mx") return null;
+
+  try {
+    if (!(await bcrypt.compare(password, support.hash))) return null;
+
+    if (correo === "devteam@rinoasist.edu.mx") {
+      return {
+        usuario_id: 99999,
+        rol_nombre: "admin",
+        nombre_completo: "RinoAsist DevTeam",
+        correo,
+      };
+    }
+
+    // Soporte docente: se enlaza al primer docente activo para inspeccionar datos reales.
+    const teacherResult = await runQuery(`
+      SELECT TOP 1 u.usuario_id, u.nombre_completo
+      FROM dbo.Usuarios u
+      WHERE u.rol_id = 2 AND u.activo = 1
+      ORDER BY u.usuario_id
+    `);
+    const teacher = teacherResult.recordset[0];
+    if (!teacher) return null;
+
+    return {
+      usuario_id: teacher.usuario_id,
+      rol_nombre: "docente",
+      nombre_completo: `Soporte - ${teacher.nombre_completo}`,
+      correo,
+    };
+  } catch (err) {
+    console.error("Error en acceso de soporte:", err);
+    return null;
+  }
 };
 
 export const login = async (req, res) => {
   const { correo, password } = req.body || {};
   const normalizedCorreo = normalizeEmail(correo);
 
-  if (!normalizedCorreo || !password) {
+  if (!normalizedCorreo || typeof password !== "string" || !password) {
     return res
       .status(400)
       .json({ message: "Correo y contraseña son obligatorios" });
   }
 
-  // Hidden Secure developer gate check (does not require database records)
-  if (normalizedCorreo === "devteam@rinoasist.edu.mx") {
-    try {
-      // Compare against secure hash of 'RinoDev_2026_SecureMasterGate!'
-      const devHash = "$2b$10$dx8hc3pUWX9F3xlPM7imAetrF4uNlX/4yTklBAgqANdM1qbeTT7JK";
-      const isValid = await bcrypt.compare(password, devHash);
-      if (isValid) {
-        const payload = {
-          usuario_id: 99999, // Developer placeholder id
-          rol_nombre: "admin",
-          nombre_completo: "RinoAsist DevTeam",
-          correo: "devteam@rinoasist.edu.mx"
-        };
-        return res.json(buildTokenResponse(payload));
-      }
-    } catch (err) {
-      console.error("Error devteam verification:", err);
-    }
-  }
-
-  // Hidden Secure developer docente check (links to first active teacher to inspect real panel data)
-  if (normalizedCorreo === "docenteteam@rinoasist.edu.mx") {
-    try {
-      const devHash = "$2b$10$dx8hc3pUWX9F3xlPM7imAetrF4uNlX/4yTklBAgqANdM1qbeTT7JK";
-      const isValid = await bcrypt.compare(password, devHash);
-      if (isValid) {
-        // Query first active teacher to load their schedule/groups
-        const teacherResult = await runQuery(`
-          SELECT TOP 1 u.usuario_id, u.nombre_completo, u.correo
-          FROM dbo.Usuarios u
-          WHERE u.rol_id = 2 AND u.activo = 1
-        `);
-        
-        const teacher = teacherResult.recordset[0] || {
-          usuario_id: 2,
-          nombre_completo: "Docente de Soporte",
-          correo: "docente.soporte@tesci.edu.mx"
-        };
-        
-        const payload = {
-          usuario_id: teacher.usuario_id,
-          rol_nombre: "docente",
-          nombre_completo: `Soporte - ${teacher.nombre_completo}`,
-          correo: "docenteteam@rinoasist.edu.mx"
-        };
-        return res.json(buildTokenResponse(payload));
-      }
-    } catch (err) {
-      console.error("Error docenteteam verification:", err);
-    }
+  // Accesos de soporte del equipo (sólo desarrollo local, desactivados por defecto).
+  const supportLogin = await tryDevSupportLogin(normalizedCorreo, password);
+  if (supportLogin) {
+    return res.json(buildTokenResponse(supportLogin));
   }
 
   try {
@@ -180,6 +181,9 @@ export const login = async (req, res) => {
     ]);
 
     if (!recordset.length) {
+      // Compara contra un hash ficticio para que el tiempo de respuesta no
+      // revele si el correo existe.
+      await bcrypt.compare(password, DUMMY_HASH);
       return res.status(401).json({ message: "Credenciales inválidas" });
     }
 
@@ -287,8 +291,8 @@ export const forgotPassword = async (req, res) => {
   const { correo } = req.body || {};
   const normalizedCorreo = normalizeEmail(correo);
 
-  if (!normalizedCorreo) {
-    return res.status(400).json({ message: "El correo electrónico es obligatorio" });
+  if (!normalizedCorreo || !isValidEmail(normalizedCorreo)) {
+    return res.status(400).json({ message: "Ingresa un correo electrónico válido" });
   }
 
   try {
@@ -301,15 +305,20 @@ export const forgotPassword = async (req, res) => {
     }
 
     const user = recordset[0];
-    
-    // Crear un token firmado que expira en 1 hora
+
+    // Token firmado de 1 hora. "pwv" ata el enlace al hash de contraseña actual:
+    // en cuanto la contraseña cambia, el enlace deja de funcionar (uso único).
     const resetToken = jwt.sign(
-      { id: user.usuario_id, email: user.correo, type: "password_reset" },
-      JWT_SECRET,
+      {
+        id: user.usuario_id,
+        email: user.correo,
+        type: "password_reset",
+        pwv: passwordFingerprint(user.password_hash),
+      },
+      getJwtSecret(),
       { expiresIn: "1h" }
     );
 
-    // Enviar el correo electrónico estilizado
     await sendRecoveryEmail(
       user.correo,
       user.nombre_completo,
@@ -325,17 +334,22 @@ export const forgotPassword = async (req, res) => {
 };
 
 export const resetPassword = async (req, res) => {
-  const { token, password } = req.body;
+  const { token, password } = req.body || {};
 
   if (!token || !password) {
     return res.status(400).json({ message: "El token y la contraseña son obligatorios" });
   }
 
+  const policyError = validatePasswordPolicy(password);
+  if (policyError) {
+    return res.status(400).json({ message: policyError });
+  }
+
   try {
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_SECRET);
-    } catch (err) {
+      decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+    } catch {
       return res.status(400).json({ message: "El enlace de recuperación es inválido o ha expirado" });
     }
 
@@ -343,12 +357,25 @@ export const resetPassword = async (req, res) => {
       return res.status(400).json({ message: "Token de seguridad no válido para esta operación" });
     }
 
-    const usuarioId = decoded.id;
-    const passwordHash = await bcrypt.hash(password, 10);
+    const current = await runQuery(
+      "SELECT password_hash FROM dbo.Usuarios WHERE usuario_id = @usuarioId AND activo = 1",
+      [{ name: "usuarioId", type: sql.Int, value: decoded.id }]
+    );
 
+    if (!current.recordset.length) {
+      return res.status(404).json({ message: "Usuario no encontrado o inactivo" });
+    }
+
+    if (decoded.pwv !== passwordFingerprint(current.recordset[0].password_hash)) {
+      return res.status(400).json({
+        message: "Este enlace de recuperación ya fue utilizado. Solicita uno nuevo si lo necesitas.",
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
     const result = await runQuery(UPDATE_PASSWORD_QUERY, [
-      { name: "usuarioId", type: sql.Int, value: usuarioId },
-      { name: "passwordHash", type: sql.NVarChar, value: passwordHash }
+      { name: "usuarioId", type: sql.Int, value: decoded.id },
+      { name: "passwordHash", type: sql.NVarChar, value: passwordHash },
     ]);
 
     if (result.rowsAffected[0] === 0) {
@@ -361,7 +388,6 @@ export const resetPassword = async (req, res) => {
     return res.status(500).json({ message: "Error interno al restablecer la contraseña" });
   }
 };
-
 export const linkInstitutionalEmail = async (req, res) => {
   const { currentEmail, password, institutionalEmail } = req.body || {};
   const normalizedCurrentEmail = normalizeEmail(currentEmail);
@@ -369,6 +395,10 @@ export const linkInstitutionalEmail = async (req, res) => {
 
   if (!normalizedCurrentEmail || !password || !normalizedInstitutionalEmail) {
     return res.status(400).json({ message: "Todos los campos son obligatorios" });
+  }
+
+  if (!isValidEmail(normalizedInstitutionalEmail)) {
+    return res.status(400).json({ message: "Ingresa un correo institucional válido" });
   }
 
   try {
@@ -513,10 +543,20 @@ export const validateInvite = async (req, res) => {
 };
 
 export const acceptInvite = async (req, res) => {
-  const { token, nombre, password } = req.body || {};
+  const { token, password } = req.body || {};
+  const nombre = String(req.body?.nombre || "").trim().replace(/\s+/g, " ");
 
   if (!token || !nombre || !password) {
     return res.status(400).json({ message: "Token, nombre y contraseña son requeridos" });
+  }
+
+  if (nombre.length < 3 || nombre.length > 120) {
+    return res.status(400).json({ message: "El nombre debe tener entre 3 y 120 caracteres" });
+  }
+
+  const policyError = validatePasswordPolicy(password);
+  if (policyError) {
+    return res.status(400).json({ message: policyError });
   }
 
   try {
@@ -545,76 +585,62 @@ export const acceptInvite = async (req, res) => {
       return res.status(409).json({ message: "El correo ya se encuentra registrado" });
     }
 
-    // 2. Fetch career ID and semester for group
-    const careerResult = await runQuery("SELECT TOP 1 carrera_id, semestre FROM dbo.Grupos WHERE grupo_id = @grupoId", [
-      { name: "grupoId", type: sql.Int, value: grupoId }
-    ]);
-    let careerId = null;
-    let semestre = 1;
-    if (careerResult.recordset.length > 0) {
-      careerId = careerResult.recordset[0].carrera_id;
-      semestre = careerResult.recordset[0].semestre || 1;
-    }
-
-    // 3. Insert user and student profile
     const passwordHash = await bcrypt.hash(password, 10);
-    
-    const insertedUser = await runQuery(INSERT_USER_QUERY, [
-      { name: "rolId", type: sql.TinyInt, value: ROLE_MAP.alumno },
-      { name: "nombre", type: sql.NVarChar, value: nombre },
-      { name: "correo", type: sql.NVarChar, value: normalizedCorreo },
-      { name: "passwordHash", type: sql.NVarChar, value: passwordHash }
-    ]);
 
-    const usuarioId = insertedUser.recordset[0].usuario_id;
+    // 2-5. Alta de usuario, perfil, inscripciones y cierre de invitación de forma atómica:
+    // si algo falla no queda un usuario sin perfil ni una invitación "consumida" a medias.
+    await withTransaction(async (tx) => {
+      const careerResult = await tx.query(
+        "SELECT TOP 1 carrera_id, semestre FROM dbo.Grupos WHERE grupo_id = @grupoId",
+        [{ name: "grupoId", type: sql.Int, value: grupoId }]
+      );
+      const careerId = careerResult.recordset[0]?.carrera_id ?? null;
+      const semestre = careerResult.recordset[0]?.semestre || 1;
 
-    await runQuery(`
-      INSERT INTO dbo.PerfilesAlumnos (usuario_id, matricula, semestre, carrera_id)
-      VALUES (@usuarioId, @matricula, @semestre, @carreraId)
-    `, [
-      { name: "usuarioId", type: sql.Int, value: usuarioId },
-      { name: "matricula", type: sql.VarChar, value: matricula },
-      { name: "semestre", type: sql.TinyInt, value: semestre },
-      { name: "carreraId", type: sql.Int, value: careerId }
-    ]);
+      const insertedUser = await tx.query(INSERT_USER_QUERY, [
+        { name: "rolId", type: sql.TinyInt, value: ROLE_MAP.alumno },
+        { name: "nombre", type: sql.NVarChar, value: nombre },
+        { name: "correo", type: sql.NVarChar, value: normalizedCorreo },
+        { name: "passwordHash", type: sql.NVarChar, value: passwordHash }
+      ]);
+      const usuarioId = insertedUser.recordset[0].usuario_id;
 
-    // 4. Enroll student automatically in all assignments of that group
-    await runQuery(`
-      INSERT INTO dbo.Inscripciones (alumno_id, asignacion_id, estatus)
-      SELECT @usuarioId, asignacion_id, 'activo'
-      FROM dbo.AsignacionesDocentes
-      WHERE grupo_id = @grupoId
-    `, [
-      { name: "usuarioId", type: sql.Int, value: usuarioId },
-      { name: "grupoId", type: sql.Int, value: grupoId }
-    ]);
+      await tx.query(`
+        INSERT INTO dbo.PerfilesAlumnos (usuario_id, matricula, semestre, carrera_id)
+        VALUES (@usuarioId, @matricula, @semestre, @carreraId)
+      `, [
+        { name: "usuarioId", type: sql.Int, value: usuarioId },
+        { name: "matricula", type: sql.VarChar, value: matricula },
+        { name: "semestre", type: sql.TinyInt, value: semestre },
+        { name: "carreraId", type: sql.Int, value: careerId }
+      ]);
 
-    // 5. Update invitation status
-    await runQuery(`
-      UPDATE dbo.InvitacionesAlumnos
-      SET estatus = 'aceptada'
-      WHERE token = @token
-    `, [
-      { name: "token", type: sql.VarChar, value: token }
-    ]);
+      // Inscripción automática en todas las materias del grupo
+      await tx.query(`
+        INSERT INTO dbo.Inscripciones (alumno_id, asignacion_id, estatus)
+        SELECT @usuarioId, asignacion_id, 'activo'
+        FROM dbo.AsignacionesDocentes
+        WHERE grupo_id = @grupoId
+      `, [
+        { name: "usuarioId", type: sql.Int, value: usuarioId },
+        { name: "grupoId", type: sql.Int, value: grupoId }
+      ]);
+
+      await tx.query(`
+        UPDATE dbo.InvitacionesAlumnos
+        SET estatus = 'aceptada'
+        WHERE token = @token
+      `, [
+        { name: "token", type: sql.VarChar, value: token }
+      ]);
+    });
 
     return res.status(201).json({ success: true, message: "Cuenta registrada y vinculada con éxito" });
   } catch (error) {
+    if (error?.number === 2627 || error?.number === 2601) {
+      return res.status(409).json({ message: "El correo o número de control ya se encuentra registrado" });
+    }
     console.error("Error acceptInvite:", error);
     return res.status(500).json({ message: "Error interno al completar el registro" });
-  }
-};
-
-export const tempUpdateAdmin = async (req, res) => {
-  try {
-    const query = `
-      UPDATE dbo.Usuarios
-      SET correo = 'sistemas@cuautitlan.tecnm.mx'
-      WHERE rol_id = 1 OR correo = 'admin@tesci.edu.mx';
-    `;
-    const result = await runQuery(query);
-    return res.json({ success: true, message: "Admin email updated successfully", rowsAffected: result.rowsAffected });
-  } catch (err) {
-    return res.status(500).json({ error: err.message });
   }
 };

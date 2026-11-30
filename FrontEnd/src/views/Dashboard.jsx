@@ -1,61 +1,69 @@
-import React, { useState, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import { RefreshCw } from 'lucide-react';
-import AdminDashboard from '../components/dashboards/AdminDashboard';
-import TeacherDashboard from '../components/dashboards/TeacherDashboard';
-import StudentDashboard from '../components/dashboards/StudentDashboard';
+import PageLoader from '../components/PageLoader';
+
+// Cada rol descarga únicamente su propio panel.
+const AdminDashboard = lazy(() => import('../components/dashboards/AdminDashboard'));
+const TeacherDashboard = lazy(() => import('../components/dashboards/TeacherDashboard'));
+const StudentDashboard = lazy(() => import('../components/dashboards/StudentDashboard'));
+
+const DASHBOARDS = {
+  admin: AdminDashboard,
+  docente: TeacherDashboard,
+  alumno: StudentDashboard,
+};
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user] = useState(() => api.getCurrentUser());
+  const mustScan = user?.rol === 'alumno' && Boolean(localStorage.getItem('pending_scan_token'));
 
-  // Load User on mount
   useEffect(() => {
-    const currentUser = api.getCurrentUser();
-    if (!currentUser) {
-      navigate('/login');
+    if (!user) {
+      navigate('/login', { replace: true });
       return;
     }
 
     // Check if there is a pending scan token and the user is a student
-    if (currentUser.rol === 'alumno' && localStorage.getItem('pending_scan_token')) {
-      navigate('/scan');
+    if (mustScan) {
+      navigate('/scan', { replace: true });
       return;
     }
 
-    setUser(currentUser);
-    
     // Fetch active period from database asynchronously to cache in localStorage
     api.getActivePeriod().catch(err => {
       console.warn("Could not load active school cycle from server, using local fallback:", err);
     });
+  }, [navigate, user, mustScan]);
 
-    setLoading(false);
-  }, [navigate]);
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen bg-bg-base text-txt-base flex items-center justify-center flex-col gap-4">
-        <RefreshCw className="w-10 h-10 text-brand-primary animate-spin" />
-        <span className="font-semibold text-txt-muted">Cargando panel de control...</span>
-      </div>
-    );
+  if (!user || mustScan) {
+    return <PageLoader label="Cargando panel de control..." />;
   }
 
-  // Render dashboard based on role
-  if (user.rol === 'admin') {
-    return <AdminDashboard user={user} />;
-  } else if (user.rol === 'docente') {
-    return <TeacherDashboard user={user} />;
-  } else if (user.rol === 'alumno') {
-    return <StudentDashboard user={user} />;
-  } else {
+  const RoleDashboard = DASHBOARDS[user.rol];
+
+  if (!RoleDashboard) {
     return (
-      <div className="min-h-screen bg-bg-base text-txt-base flex items-center justify-center flex-col gap-4">
+      <div className="min-h-screen bg-bg-base text-txt-base flex items-center justify-center flex-col gap-4 p-6 text-center">
         <span className="font-semibold text-rose-500">Rol no reconocido: {user.rol}</span>
+        <button
+          type="button"
+          onClick={() => {
+            api.logout();
+            navigate('/login', { replace: true });
+          }}
+          className="bg-brand-primary hover:bg-brand-hover text-white font-semibold px-5 py-2.5 rounded-xl cursor-pointer"
+        >
+          Volver a iniciar sesión
+        </button>
       </div>
     );
   }
+
+  return (
+    <Suspense fallback={<PageLoader label="Cargando panel de control..." />}>
+      <RoleDashboard user={user} />
+    </Suspense>
+  );
 }

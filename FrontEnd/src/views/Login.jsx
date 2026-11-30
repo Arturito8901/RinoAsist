@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, getSchoolCycle } from '../services/api';
 import { Calendar, Lock, Mail, AlertCircle, ArrowRight, Loader2, Info, Layers, QrCode, Eye, EyeOff, Check, X, Users, CheckCircle2, TrendingUp, BookOpen, Clock, FileText, Award, ShieldAlert, Bell, UserCheck } from 'lucide-react';
 
@@ -37,7 +37,8 @@ function FloatingWidget({ positionClass, delay, initialIndex }) {
 
   return (
     <div 
-      className={`absolute ${positionClass} hidden md:block z-0 animate-fade-in-out select-none`}
+      aria-hidden="true"
+      className={`absolute ${positionClass} hidden xl:block z-0 animate-fade-in-out select-none pointer-events-none`}
       style={{ animationDelay: delay, animationDuration: '12s' }}
       onAnimationIteration={handleAnimationIteration}
     >
@@ -52,13 +53,15 @@ function FloatingWidget({ positionClass, delay, initialIndex }) {
 
 export default function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get('expired') === '1';
   const { isDark } = useTheme();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('remember_email') || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('remember_email')));
   const [focusedField, setFocusedField] = useState('');
   const [capsLockActive, setCapsLockActive] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -141,14 +144,12 @@ export default function Login() {
 
   const isForgotEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forgotEmail);
 
-  // Prefill email if previously remembered
+  // Si ya hay una sesión válida, ir directo al panel.
   useEffect(() => {
-    const savedEmail = localStorage.getItem('remember_email');
-    if (savedEmail) {
-      setEmail(savedEmail);
-      setRememberMe(true);
+    if (api.getCurrentUser()) {
+      navigate('/dashboard', { replace: true });
     }
-  }, []);
+  }, [navigate]);
 
   const handlePasswordKeyDown = (e) => {
     const isCaps = e.getModifierState('CapsLock');
@@ -166,7 +167,7 @@ export default function Login() {
     setError('');
 
     try {
-      const data = await api.login(email, password);
+      await api.login(email, password);
       // Persist email if rememberMe is checked
       if (rememberMe) {
         localStorage.setItem('remember_email', email);
@@ -196,9 +197,11 @@ export default function Login() {
 
       {/* Grayscale Rhino Watermark on the right side */}
       <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[85vw] h-[85vh] lg:w-[48vw] lg:h-[95vh] opacity-[0.16] dark:opacity-[0.06] pointer-events-none select-none -z-20 grayscale contrast-75 mix-blend-multiply dark:mix-blend-screen dark:invert transition-opacity duration-300">
-        <img 
-          src={rhinoSilhouette} 
-          alt="Rino Marca de Agua" 
+        <img
+          src={rhinoSilhouette}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
           className="w-full h-full object-contain object-right"
         />
       </div>
@@ -250,11 +253,19 @@ export default function Login() {
             'from-brand-primary/20 to-blue-500/20'
           }`}></div>
 
-          <form onSubmit={handleLogin} className="space-y-5">
-              
+          <form onSubmit={handleLogin} className="space-y-5" noValidate>
+
+              {/* Session expired notice */}
+              {sessionExpired && !error && (
+                <div role="status" className="bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 px-4 py-3 rounded-xl flex items-center gap-3 text-sm">
+                  <Info className="w-5 h-5 text-amber-500 shrink-0" />
+                  <p>Tu sesión expiró por seguridad. Vuelve a iniciar sesión para continuar.</p>
+                </div>
+              )}
+
               {/* Error Notification */}
               {error && (
-                <div className="bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-455 px-4 py-3 rounded-xl flex items-center gap-3 text-sm">
+                <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 px-4 py-3 rounded-xl flex items-center gap-3 text-sm">
                   <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
                   <p>{error}</p>
                 </div>
@@ -262,7 +273,7 @@ export default function Login() {
 
               {/* Email Field */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-txt-muted uppercase tracking-wider block">
+                <label htmlFor="login-email" className="text-xs font-bold text-txt-muted uppercase tracking-wider block">
                   Correo Electrónico
                 </label>
                 <div className="relative group">
@@ -272,7 +283,14 @@ export default function Login() {
                     <Mail className="w-5 h-5" />
                   </span>
                   <input
+                    id="login-email"
                     type="email"
+                    name="email"
+                    autoComplete="username"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-invalid={Boolean(error) && !email}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onFocus={() => setFocusedField('email')}
@@ -290,7 +308,7 @@ export default function Login() {
 
               {/* Password Field */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-txt-muted uppercase tracking-wider block">
+                <label htmlFor="login-password" className="text-xs font-bold text-txt-muted uppercase tracking-wider block">
                   Contraseña
                 </label>
                 <div className="relative group">
@@ -300,6 +318,9 @@ export default function Login() {
                     <Lock className="w-5 h-5" />
                   </span>
                   <input
+                    id="login-password"
+                    name="password"
+                    autoComplete="current-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -316,6 +337,8 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    aria-pressed={showPassword}
                     className="absolute inset-y-0 right-0 pr-4 flex items-center text-txt-subtle hover:text-brand-primary transition-colors duration-250 cursor-pointer"
                   >
                     {showPassword ? (

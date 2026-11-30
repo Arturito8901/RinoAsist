@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DashboardLoadError from '../DashboardLoadError';
 import { api, getSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
@@ -93,6 +94,8 @@ export default function StudentDashboard({ user }) {
   const [offlineQrToken, setOfflineQrToken] = useState('');
   const [liveTime, setLiveTime] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Notification and Confirmation states
   const [confirmModal, setConfirmModal] = useState({
@@ -130,6 +133,8 @@ export default function StudentDashboard({ user }) {
 
   useEffect(() => {
     const loadDashboardData = async () => {
+      setLoading(true);
+      setLoadError('');
       try {
         const [data, dropReqs] = await Promise.all([
           api.getStudentSummary(),
@@ -139,6 +144,7 @@ export default function StudentDashboard({ user }) {
         setStudentDropRequests(dropReqs);
       } catch (err) {
         console.error("Error loading student dashboard details:", err);
+        setLoadError(err.message || 'No se pudo cargar tu panel.');
       } finally {
         setLoading(false);
       }
@@ -146,7 +152,7 @@ export default function StudentDashboard({ user }) {
     if (user) {
       loadDashboardData();
     }
-  }, [user]);
+  }, [user, reloadKey]);
 
   const filteredStudentData = useMemo(() => {
     if (!studentData) return null;
@@ -416,6 +422,16 @@ export default function StudentDashboard({ user }) {
       printWindow.print();
     }, 300);
   };
+
+  if (!loading && !studentData) {
+    return (
+      <DashboardLoadError
+        message={loadError}
+        onRetry={() => setReloadKey((k) => k + 1)}
+        onLogout={handleLogout}
+      />
+    );
+  }
 
   if (loading || !studentData) {
     return (

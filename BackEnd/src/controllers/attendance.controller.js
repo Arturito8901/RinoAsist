@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { runQuery, sql } from "../config/db.js";
+import { runQuery, sql, withTransaction } from "../config/db.js";
+import { getSchoolDate, isWithinSchedule } from "../utils/schedule.js";
 
 const CAMPUS_LAT = 19.648207;
 const CAMPUS_LON = -99.227478;
@@ -23,57 +24,53 @@ function getDistanceInMeters(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-function isCurrentTimeInSchedule(scheduleStr) {
-  if (!scheduleStr) return true; // Si no hay horario especificado, permitir por defecto
+const isCurrentTimeInSchedule = (scheduleStr) => isWithinSchedule(scheduleStr);
 
-  const now = new Date();
-  const currentDay = now.getDay(); // 0 = Domingo, 1 = Lunes, ... 6 = Sábado
-  const currentHours = now.getHours();
-  const currentMinutes = now.getMinutes();
-  const currentTimeInMinutes = currentHours * 60 + currentMinutes;
+// "YYYY-MM-DD" tal cual; cualquier otra fecha se interpreta en la zona horaria del plantel.
+const resolveSessionDate = (value) => {
+  if (!value) return getSchoolDate();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : getSchoolDate(parsed);
+};
 
-  const scheduleLower = scheduleStr.toLowerCase();
+const parsePositiveInt = (value) => {
+  const n = Number.parseInt(value, 10);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
 
-  // 1. Determinar días programados
-  const days = [];
-  if (scheduleLower.includes("lu") || scheduleLower.includes("lunes")) days.push(1);
-  if (scheduleLower.includes("ma") || scheduleLower.includes("martes")) days.push(2);
-  if (scheduleLower.includes("mi") || scheduleLower.includes("miercoles") || scheduleLower.includes("miércoles")) days.push(3);
-  if (scheduleLower.includes("ju") || scheduleLower.includes("jueves")) days.push(4);
-  if (scheduleLower.includes("vi") || scheduleLower.includes("viernes")) days.push(5);
-  if (scheduleLower.includes("sa") || scheduleLower.includes("sabado") || scheduleLower.includes("sábado")) days.push(6);
-  if (scheduleLower.includes("do") || scheduleLower.includes("domingo")) days.push(0);
-
-  // Si no se encuentra ningún día específico en el string, permitir por seguridad
-  if (days.length === 0) return true;
-
-  // Comprobar si hoy es uno de los días de clase
-  if (!days.includes(currentDay)) return false;
-
-  // 2. Extraer horas y minutos programados (ej: "08:00", "08:00 - 10:00")
-  const timeRegex = /(\d{2}):(\d{2})/g;
-  const matches = [];
-  let match;
-  while ((match = timeRegex.exec(scheduleLower)) !== null) {
-    matches.push(parseInt(match[1]) * 60 + parseInt(match[2]));
+/**
+ * Verifica que la asignación (materia-grupo) exista y que el docente
+ * autenticado sea su titular. Los administradores tienen acceso total.
+ * Devuelve la fila de la asignación o responde con 400/403/404.
+ */
+const loadAuthorizedAssignment = async (req, res, assignmentId) => {
+  const id = parsePositiveInt(assignmentId);
+  if (!id) {
+    res.status(400).json({ message: "Identificador de grupo inválido" });
+    return null;
   }
 
-  if (matches.length === 0) {
-    return true; // Si no se encuentra formato de hora, permitir por seguridad
+  const assignment = await runQuery(VALIDATE_ASSIGNMENT, [
+    { name: "asignacionId", type: sql.Int, value: id },
+  ]);
+
+  if (!assignment.recordset.length) {
+    res.status(404).json({ message: "Asignación no encontrada" });
+    return null;
   }
 
-  let startMinutes = matches[0];
-  let endMinutes = matches[1];
-
-  if (matches.length === 1) {
-    // Si sólo hay hora de inicio, asumir clase estándar de 2 horas (120 minutos)
-    endMinutes = startMinutes + 120;
+  const row = assignment.recordset[0];
+  const role = req.user?.rol || req.user?.role;
+  if (role !== "admin" && row.docente_id !== req.user?.id) {
+    res.status(403).json({ message: "Sin permisos para este grupo" });
+    return null;
   }
 
-  // Validar si el horario actual del servidor cae dentro del rango de clase
-  return currentTimeInMinutes >= startMinutes && currentTimeInMinutes <= endMinutes;
-}
+  return { ...row, asignacion_id: id };
+};
 
+const UI_TO_DB_STATUS = { A: "asistio", R: "retardo", F: "falta", J: "falta" };
 const VALIDATE_ASSIGNMENT = `
 SELECT asignacion_id, docente_id, horario
 FROM dbo.AsignacionesDocentes
@@ -104,7 +101,13 @@ SELECT
   tt.sesion_id,
   sa.fecha,
   ad.docente_id,
-  DATEDIFF(minute, tt.creado_en, SYSDATETIME()) AS minutos_transcurridos
+  -- La tolerancia se mide desde el PRIMER QR de la sesión: el QR se regenera
+  -- cada 30 s, así que medir desde el token actual nunca marcaría retardos.
+  DATEDIFF(minute, (
+    SELECT MIN(t2.creado_en)
+    FROM dbo.TokensAsistencia t2
+    WHERE t2.sesion_id = tt.sesion_id
+  ), SYSDATETIME()) AS minutos_transcurridos
 FROM dbo.TokensAsistencia tt
 JOIN dbo.SesionesAsistencia sa ON sa.sesion_id = tt.sesion_id
 JOIN dbo.AsignacionesDocentes ad ON ad.asignacion_id = tt.asignacion_id
@@ -139,30 +142,17 @@ export const generateQrToken = async (req, res) => {
     return res.status(400).json({ message: "assignmentId es requerido" });
   }
 
-  const sessionDay = sessionDate ? new Date(sessionDate) : new Date();
-  if (Number.isNaN(sessionDay.getTime())) {
+  const normalizedDate = resolveSessionDate(sessionDate);
+  if (!normalizedDate) {
     return res.status(400).json({ message: "sessionDate inválida" });
   }
-  const normalizedDate = sessionDay.toISOString().slice(0, 10);
 
   try {
-    const assignment = await runQuery(VALIDATE_ASSIGNMENT, [
-      { name: "asignacionId", type: sql.Int, value: assignmentId },
-    ]);
-
-    if (!assignment.recordset.length) {
-      return res.status(404).json({ message: "Asignación no encontrada" });
-    }
-
-    if (
-      role !== "admin" &&
-      assignment.recordset[0].docente_id !== docenteId
-    ) {
-      return res.status(403).json({ message: "Sin permisos para este grupo" });
-    }
+    const assignmentRow = await loadAuthorizedAssignment(req, res, assignmentId);
+    if (!assignmentRow) return;
 
     // Validar si estamos dentro del horario programado de la clase
-    const scheduleStr = assignment.recordset[0].horario;
+    const scheduleStr = assignmentRow.horario;
     if (role !== "admin" && !isCurrentTimeInSchedule(scheduleStr)) {
       return res.status(400).json({ 
         message: `No está permitido generar el código QR fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).` 
@@ -198,9 +188,8 @@ export const generateQrToken = async (req, res) => {
       .update(token)
       .digest();
     const tokenId = crypto.randomUUID();
-    const expiresAt = new Date(
-      Date.now() + Math.max(1, expiresInMinutes) * 60 * 1000
-    )
+    const ttlMinutes = Math.min(60, Math.max(1, Number(expiresInMinutes) || 15));
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000)
       .toISOString()
       .slice(0, 19)
       .replace("T", " ");
@@ -340,8 +329,10 @@ export const getGroupStudents = async (req, res) => {
     return res.status(400).json({ message: "groupId es requerido" });
   }
   try {
+    if (!(await loadAuthorizedAssignment(req, res, groupId))) return;
+
     const result = await runQuery(`
-      SELECT 
+      SELECT
         u.usuario_id AS id,
         u.nombre_completo AS name,
         u.correo AS email,
@@ -393,6 +384,8 @@ export const getGroupAttendanceHistory = async (req, res) => {
     return res.status(400).json({ message: "groupId es requerido" });
   }
   try {
+    if (!(await loadAuthorizedAssignment(req, res, groupId))) return;
+
     const sessionsResult = await runQuery(`
       SELECT sesion_id, FORMAT(fecha, 'yyyy-MM-dd') AS fecha, creado_por
       FROM dbo.SesionesAsistencia
@@ -469,64 +462,92 @@ export const saveGroupAttendance = async (req, res) => {
   const { date, records } = req.body || {};
   const docenteId = req.user?.id;
 
-  if (!groupId || !date || !records) {
-    return res.status(400).json({ message: "groupId, date y records son requeridos" });
+  if (!groupId || !date || !Array.isArray(records)) {
+    return res.status(400).json({ message: "groupId, date y records (lista) son requeridos" });
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+    return res.status(400).json({ message: "La fecha debe tener el formato AAAA-MM-DD" });
+  }
+
+  if (String(date) > getSchoolDate()) {
+    return res.status(400).json({ message: "No se puede registrar asistencia en una fecha futura" });
+  }
+
+  const invalid = records.find(
+    (rec) => !UI_TO_DB_STATUS[rec?.status] || !parsePositiveInt(rec?.studentId)
+  );
+  if (invalid) {
+    return res.status(400).json({ message: "Hay registros con alumno o estatus inválido (usa A, R, F o J)" });
   }
 
   try {
-    let sesionId;
-    const sessionSearch = await runQuery(`
-      SELECT sesion_id FROM dbo.SesionesAsistencia
-      WHERE asignacion_id = @groupId AND fecha = @date;
-    `, [
-      { name: "groupId", type: sql.Int, value: parseInt(groupId) },
-      { name: "date", type: sql.Date, value: date }
-    ]);
+    const assignment = await loadAuthorizedAssignment(req, res, groupId);
+    if (!assignment) return;
+    const asignacionId = assignment.asignacion_id;
 
-    if (sessionSearch.recordset.length) {
-      sesionId = sessionSearch.recordset[0].sesion_id;
-    } else {
-      const sessionCreate = await runQuery(`
-        INSERT INTO dbo.SesionesAsistencia (asignacion_id, fecha, creado_por)
-        OUTPUT INSERTED.sesion_id
-        VALUES (@groupId, @date, @docenteId);
-      `, [
-        { name: "groupId", type: sql.Int, value: parseInt(groupId) },
-        { name: "date", type: sql.Date, value: date },
-        { name: "docenteId", type: sql.Int, value: docenteId }
-      ]);
-      sesionId = sessionCreate.recordset[0].sesion_id;
+    // Sólo se aceptan alumnos inscritos en esta materia-grupo.
+    const enrolled = await runQuery(
+      "SELECT alumno_id FROM dbo.Inscripciones WHERE asignacion_id = @asignacionId",
+      [{ name: "asignacionId", type: sql.Int, value: asignacionId }]
+    );
+    const enrolledIds = new Set(enrolled.recordset.map((r) => r.alumno_id));
+    const foreign = records.filter((rec) => !enrolledIds.has(parsePositiveInt(rec.studentId)));
+    if (foreign.length) {
+      return res.status(400).json({
+        message: `${foreign.length} alumno(s) del pase de lista no están inscritos en este grupo`,
+      });
     }
 
-    for (const rec of records) {
-      let dbStatus = 'falta';
-      let dbNotes = rec.notes || null;
+    const sesionId = await withTransaction(async (tx) => {
+      const sessionSearch = await tx.query(`
+        SELECT sesion_id FROM dbo.SesionesAsistencia
+        WHERE asignacion_id = @groupId AND fecha = @date;
+      `, [
+        { name: "groupId", type: sql.Int, value: asignacionId },
+        { name: "date", type: sql.Date, value: date }
+      ]);
 
-      if (rec.status === 'A') {
-        dbStatus = 'asistio';
-      } else if (rec.status === 'R') {
-        dbStatus = 'retardo';
-      } else if (rec.status === 'J') {
-        dbStatus = 'falta';
-        dbNotes = dbNotes ? `Justificado: ${dbNotes}` : 'Justificado';
+      let id = sessionSearch.recordset[0]?.sesion_id;
+      if (!id) {
+        const sessionCreate = await tx.query(`
+          INSERT INTO dbo.SesionesAsistencia (asignacion_id, fecha, creado_por)
+          OUTPUT INSERTED.sesion_id
+          VALUES (@groupId, @date, @docenteId);
+        `, [
+          { name: "groupId", type: sql.Int, value: asignacionId },
+          { name: "date", type: sql.Date, value: date },
+          { name: "docenteId", type: sql.Int, value: docenteId }
+        ]);
+        id = sessionCreate.recordset[0].sesion_id;
       }
 
-      await runQuery(`
-        MERGE dbo.RegistrosAsistencia AS target
-        USING (SELECT @sesionId AS sesion_id, @alumnoId AS alumno_id) AS source
-        ON target.sesion_id = source.sesion_id AND target.alumno_id = source.alumno_id
-        WHEN MATCHED THEN
-          UPDATE SET estatus = @estatus, notas = @notas, marcado_en = SYSDATETIME()
-        WHEN NOT MATCHED THEN
-          INSERT (sesion_id, alumno_id, estatus, notas)
-          VALUES (source.sesion_id, source.alumno_id, @estatus, @notas);
-      `, [
-        { name: "sesionId", type: sql.Int, value: sesionId },
-        { name: "alumnoId", type: sql.Int, value: parseInt(rec.studentId) },
-        { name: "estatus", type: sql.VarChar, value: dbStatus },
-        { name: "notas", type: sql.NVarChar, value: dbNotes }
-      ]);
-    }
+      for (const rec of records) {
+        const dbStatus = UI_TO_DB_STATUS[rec.status];
+        let dbNotes = rec.notes ? String(rec.notes).slice(0, 400) : null;
+        if (rec.status === "J") {
+          dbNotes = dbNotes ? `Justificado: ${dbNotes.replace(/^justificado:\s*/i, "")}` : "Justificado";
+        }
+
+        await tx.query(`
+          MERGE dbo.RegistrosAsistencia AS target
+          USING (SELECT @sesionId AS sesion_id, @alumnoId AS alumno_id) AS source
+          ON target.sesion_id = source.sesion_id AND target.alumno_id = source.alumno_id
+          WHEN MATCHED THEN
+            UPDATE SET estatus = @estatus, notas = @notas, marcado_en = SYSDATETIME()
+          WHEN NOT MATCHED THEN
+            INSERT (sesion_id, alumno_id, estatus, notas)
+            VALUES (source.sesion_id, source.alumno_id, @estatus, @notas);
+        `, [
+          { name: "sesionId", type: sql.Int, value: id },
+          { name: "alumnoId", type: sql.Int, value: parsePositiveInt(rec.studentId) },
+          { name: "estatus", type: sql.VarChar, value: dbStatus },
+          { name: "notas", type: sql.NVarChar, value: dbNotes }
+        ]);
+      }
+
+      return id;
+    });
 
     return res.json({ success: true, message: "Pase de lista guardado con éxito", sessionId: `SESS-${sesionId}` });
   } catch (error) {
@@ -534,7 +555,6 @@ export const saveGroupAttendance = async (req, res) => {
     return res.status(500).json({ message: "Error al guardar el pase de lista" });
   }
 };
-
 export const getTeacherScanLogs = async (req, res) => {
   const docenteId = req.user?.id;
   const { groupId = null } = req.query;
@@ -605,28 +625,18 @@ export const registerAttendanceByMatricula = async (req, res) => {
     return res.status(400).json({ message: "Matrícula y groupId son requeridos" });
   }
 
-  const queryDate = date ? new Date(date) : new Date();
-  if (Number.isNaN(queryDate.getTime())) {
+  const normalizedDate = resolveSessionDate(date);
+  if (!normalizedDate) {
     return res.status(400).json({ message: "Fecha inválida" });
   }
-  const normalizedDate = queryDate.toISOString().slice(0, 10);
 
   try {
     // 1. Verify that the assignment exists and that the user is the owner (docente) or admin
-    const assignment = await runQuery(VALIDATE_ASSIGNMENT, [
-      { name: "asignacionId", type: sql.Int, value: parseInt(groupId) },
-    ]);
-
-    if (!assignment.recordset.length) {
-      return res.status(404).json({ message: "Asignación no encontrada" });
-    }
-
-    if (role !== "admin" && assignment.recordset[0].docente_id !== docenteId) {
-      return res.status(403).json({ message: "Sin permisos para este grupo" });
-    }
+    const assignmentRow = await loadAuthorizedAssignment(req, res, groupId);
+    if (!assignmentRow) return;
 
     // Validar si estamos dentro del horario programado de la clase
-    const scheduleStr = assignment.recordset[0].horario;
+    const scheduleStr = assignmentRow.horario;
     if (role !== "admin" && !isCurrentTimeInSchedule(scheduleStr)) {
       return res.status(400).json({ 
         message: `No está permitido registrar asistencias fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).` 

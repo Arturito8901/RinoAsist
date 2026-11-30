@@ -72,4 +72,41 @@ export const runQuery = async (queryText, params = []) => {
   return request.query(queryText);
 };
 
+/**
+ * Ejecuta varias consultas en una sola transacción: si cualquiera falla se
+ * revierten todas, evitando registros a medias (p. ej. un usuario sin perfil).
+ *
+ *   await withTransaction(async (tx) => {
+ *     await tx.query("INSERT ...", [{ name, type, value }]);
+ *   });
+ */
+export const withTransaction = async (work) => {
+  const poolConn = await getPool();
+  const transaction = new sql.Transaction(poolConn);
+  await transaction.begin();
+
+  const tx = {
+    query: (queryText, params = []) => {
+      const request = new sql.Request(transaction);
+      params.forEach(({ name, type = sql.NVarChar, value }) => {
+        request.input(name, type, value);
+      });
+      return request.query(queryText);
+    },
+  };
+
+  try {
+    const result = await work(tx);
+    await transaction.commit();
+    return result;
+  } catch (error) {
+    try {
+      await transaction.rollback();
+    } catch (rollbackError) {
+      console.error("Error al revertir la transacción:", rollbackError);
+    }
+    throw error;
+  }
+};
+
 export { sql };

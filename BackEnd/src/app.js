@@ -1,9 +1,6 @@
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
 import authRoutes from "./routes/auth.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import attendanceRoutes from "./routes/attendance.routes.js";
@@ -12,24 +9,20 @@ import docentesRoutes from "./routes/docentes.routes.js";
 import alumnosRoutes from "./routes/alumnos.routes.js";
 import periodosRoutes from "./routes/periodos.routes.js";
 import materiasRoutes from "./routes/materias.routes.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
+import { isProduction } from "./config/security.js";
+import { getPool } from "./config/db.js";
+import { securityHeaders, notFoundHandler, errorHandler } from "./middlewares/http.js";
 
 const app = express();
-
-const isProduction = process.env.NODE_ENV === "production";
 
 const allowedOrigins = [
   !isProduction && "http://localhost:5173",
   !isProduction && "http://127.0.0.1:5173",
   process.env.FRONTEND_URL,
   ...(process.env.CLIENT_ORIGINS?.split(",") || []),
-].filter(Boolean).map((origin) => origin.trim());
+].filter(Boolean).map((origin) => origin.trim().replace(/\/+$/, ""));
 
-const isAllowedOrigin = (origin) => {
+export const isAllowedOrigin = (origin) => {
   if (!origin) return true;
   if (allowedOrigins.includes("*") || allowedOrigins.includes(origin)) return true;
 
@@ -48,8 +41,13 @@ const isAllowedOrigin = (origin) => {
   }
 };
 
+// Azure App Service / proxies: necesario para que req.ip y req.secure sean reales
+// (lo usa el limitador de intentos de login).
+app.set("trust proxy", 1);
 app.disable("etag");
+app.disable("x-powered-by");
 
+app.use(securityHeaders);
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -62,18 +60,22 @@ app.use(
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Frontend-Origin"],
+    exposedHeaders: ["Retry-After", "RateLimit-Remaining"],
     optionsSuccessStatus: 204,
   })
 );
-app.use(express.json());
-app.use(morgan("dev"));
-app.use((req, res, next) => {
-  res.set("Cache-Control", "no-store");
-  next();
-});
+app.use(express.json({ limit: "1mb" }));
+app.use(morgan(isProduction ? "combined" : "dev"));
 
-app.get("/api/health", (_, res) => {
-  res.json({ status: "ok" });
+app.get("/api/health", async (req, res) => {
+  const startedAt = Date.now();
+  try {
+    const pool = await getPool();
+    await pool.request().query("SELECT 1 AS ok");
+    return res.json({ status: "ok", database: "ok", latencyMs: Date.now() - startedAt });
+  } catch {
+    return res.status(503).json({ status: "degraded", database: "unreachable" });
+  }
 });
 
 app.use("/api/auth", authRoutes);
@@ -85,8 +87,7 @@ app.use("/api/alumnos", alumnosRoutes);
 app.use("/api/periodos", periodosRoutes);
 app.use("/api/materias", materiasRoutes);
 
-app.use((req, res) => {
-  res.status(404).json({ message: "Ruta no encontrada" });
-});
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

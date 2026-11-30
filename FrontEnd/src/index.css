@@ -9,7 +9,7 @@
   --background-card: #ffffff;
   --text-base: #0f172a;
   --text-muted: #475569;
-  --text-subtle: #64748b;
+  --text-subtle: #5b6b80; /* un poco más oscuro: cumple contraste AA sobre fondos claros */
   --border-base: #e2e8f0;
   --border-subtle: #f1f5f9;
   --brand-primary: #0052cc; /* Azul Rey */
@@ -23,8 +23,8 @@
   --background-surface: #0f172a; /* Slate Dark */
   --background-card: #151e36; /* Navy Card */
   --text-base: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-subtle: #64748b;
+  --text-muted: #a3b1c6;
+  --text-subtle: #7c8ba1; /* antes #64748b: casi ilegible sobre el azul marino */
   --border-base: #1e293b;
   --border-subtle: #111827;
   --brand-primary: #3b82f6; /* Bright Royal Blue for Dark Mode */
@@ -105,9 +105,56 @@ html, body, aside, main, header, footer, .theme-transition {
               color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Transición suave para botones, interactivos e inputs */
+/* Transición suave para botones, interactivos e inputs.
+   Se listan propiedades concretas: `transition: all` animaba también tamaño y
+   posición en cada cambio de layout y hacía sentir lenta la interfaz. */
 button, input, select, textarea, a, .lucide, .interactive-transition {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, fill, stroke;
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Durante la carga inicial no se anima nada (evita el destello de tema). */
+.no-transitions,
+.no-transitions *,
+.no-transitions *::before,
+.no-transitions *::after {
+  transition: none !important;
+}
+
+/* Foco visible y consistente para navegación con teclado */
+:where(button, a, [role="button"], [tabindex]:not([tabindex="-1"]), summary):focus-visible {
+  outline: 3px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: 0.75rem;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--brand-primary) 25%, transparent);
+}
+
+/* Respeta la preferencia del sistema "reducir movimiento" */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Tablas: números alineados para lectura rápida de porcentajes y conteos */
+table td, table th {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom premium scrollbar */

@@ -22,6 +22,87 @@ const getBaseUrl = () => {
 
 const BASE_URL = getBaseUrl();
 
+// --- Sesión: lectura del JWT sin librerías ---
+const decodeJwtPayload = (token) => {
+  try {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+        .join('')
+    );
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
+export const isSessionExpired = () => {
+  const token = localStorage.getItem('token');
+  if (!token) return true;
+  const payload = decodeJwtPayload(token);
+  if (!payload?.exp) return false;
+  return payload.exp * 1000 <= Date.now();
+};
+
+const clearSession = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user_profile');
+};
+
+let redirectingToLogin = false;
+const handleExpiredSession = () => {
+  clearSession();
+  if (redirectingToLogin) return;
+  const path = window.location.pathname;
+  if (path.startsWith('/login') || path === '/' || path.startsWith('/register') || path.startsWith('/reset-password')) {
+    return;
+  }
+  redirectingToLogin = true;
+  window.location.assign('/login?expired=1');
+};
+
+/**
+ * Envoltorio de fetch usado por todas las llamadas de este módulo:
+ *  - Si el servidor responde 401 a una petición autenticada, cierra la sesión
+ *    y lleva al login (antes la app se quedaba mostrando errores al expirar el token).
+ *  - Si la respuesta de error no es JSON (p. ej. un 502 de Azure), la convierte
+ *    en JSON con un mensaje legible para que `await res.json()` no truene.
+ *  - Traduce los fallos de red a un mensaje en español.
+ */
+const fetch = async (url, options = {}) => {
+  let res;
+  try {
+    res = await window.fetch(url, options);
+  } catch {
+    throw new Error('No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.');
+  }
+
+  const sentToken = Boolean(options.headers?.Authorization);
+  if (res.status === 401 && sentToken) {
+    handleExpiredSession();
+  }
+
+  if (!res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      const fallback =
+        res.status === 429
+          ? 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'
+          : res.status >= 500
+            ? 'El servidor no está disponible en este momento. Inténtalo más tarde.'
+            : `Error en la solicitud (${res.status})`;
+      return new Response(JSON.stringify({ message: fallback }), {
+        status: res.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  }
+
+  return res;
+};
+
 let cachedSchoolCycle = localStorage.getItem('active_school_cycle') || null;
 
 export const getRealSchoolCycle = () => {
@@ -308,7 +389,7 @@ export const api = {
   },
 
   validateInvite: async (token) => {
-    const res = await fetch(`${BASE_URL}/auth/validate-invite?token=${token}`, {
+    const res = await fetch(`${BASE_URL}/auth/validate-invite?token=${encodeURIComponent(token)}`, {
       method: 'GET',
       headers: getPublicHeaders()
     });
@@ -333,14 +414,26 @@ export const api = {
   },
 
   logout: () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user_profile');
+    clearSession();
   },
 
   getCurrentUser: () => {
     const profile = localStorage.getItem('user_profile');
-    return profile ? normalizeUser(JSON.parse(profile)) : null;
+    if (!profile) return null;
+    // Un perfil guardado con token vencido ya no es una sesión válida.
+    if (isSessionExpired()) {
+      clearSession();
+      return null;
+    }
+    try {
+      return normalizeUser(JSON.parse(profile));
+    } catch {
+      clearSession();
+      return null;
+    }
   },
+
+  isSessionExpired,
 
   linkInstitutionalEmail: async (currentEmail, password, institutionalEmail) => {
     
