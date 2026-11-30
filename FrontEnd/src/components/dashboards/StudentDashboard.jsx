@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLoadError from '../DashboardLoadError';
+import AttendanceQr from '../QrCode';
 import { api, getSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
@@ -1103,10 +1104,12 @@ export default function StudentDashboard({ user }) {
 
             <div className="bg-white p-6 rounded-2xl inline-block shadow-lg mx-auto relative group">
               <div className="w-48 h-48 bg-slate-100 flex items-center justify-center border border-slate-200 rounded-xl relative overflow-hidden">
-                <img 
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(offlineQrToken)}`} 
-                  alt="Código QR Offline" 
-                  className="w-44 h-44 object-contain transition-all duration-300"
+                {/* Generado en el navegador: funciona sin internet y el token no sale a un servicio externo */}
+                <AttendanceQr
+                  value={offlineQrToken}
+                  size={176}
+                  alt="Código QR sin conexión"
+                  className="w-44 h-44 object-contain"
                 />
               </div>
             </div>
