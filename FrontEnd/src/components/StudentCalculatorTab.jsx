@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BookOpen, Calculator, AlertTriangle, CheckCircle, Info, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle, Info } from 'lucide-react';
 
 export default function StudentCalculatorTab({ studentData }) {
   const [selectedCourseId, setSelectedCourseId] = useState(

@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  Layers, Search, Plus, Trash2, RefreshCw, AlertTriangle, 
-  CheckCircle2, Users, BookOpen, Clock, 
-  Filter, X, ShieldAlert, ChevronDown, ChevronUp, UserMinus, Mail, Hash, Lock,
-  Edit
-} from 'lucide-react';
+import { Layers, Search, Plus, Trash2, RefreshCw, AlertTriangle, CheckCircle2, Users, Clock, Filter, X, ShieldAlert, ChevronDown, ChevronUp, UserMinus, Lock, Edit } from 'lucide-react';
 import { api } from '../services/api';
 
 export default function GruposTab({ assignmentOptions, onRefreshOptions, isPastCycle = false }) {

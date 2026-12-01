@@ -1,9 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  FileText, Check, X, ShieldAlert, FileCheck, FileX, 
-  Plus, Calendar, User, Upload, ChevronDown, ChevronUp, Search, Info,
-  Download, Printer
-} from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { FileText, Check, X, ShieldAlert, FileCheck, FileX, Plus, Calendar, User, Upload, Search, Info, Download, Printer } from 'lucide-react';
 
 const generateSessionId = () => `SESS-${Date.now()}`;
 

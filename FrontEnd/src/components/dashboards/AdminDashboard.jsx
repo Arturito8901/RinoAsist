@@ -1,26 +1,28 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLoadError from '../DashboardLoadError';
 import { api, getSchoolCycle, getRealSchoolCycle, isPastSchoolCycle } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
-import DesersionTab from '../DesersionTab';
-import JustificantesTab from '../JustificantesTab';
-import GruposTab from '../GruposTab';
-import AsignacionesTab from '../AsignacionesTab';
-import rinoasistBanner from '../../assets/rinoasist_banner.png';
-import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
-import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';
+// Las pestañas pesadas se descargan sólo cuando el administrador las abre
+const DesersionTab = lazy(() => import('../DesersionTab'));
+const JustificantesTab = lazy(() => import('../JustificantesTab'));
+const GruposTab = lazy(() => import('../GruposTab'));
+const AsignacionesTab = lazy(() => import('../AsignacionesTab'));
+
+const TabLoader = () => (
+  <div role="status" aria-live="polite" className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-txt-muted">
+    <span className="w-5 h-5 rounded-full border-2 border-brand-primary/20 border-t-brand-primary animate-spin" aria-hidden="true" />
+    Cargando sección...
+  </div>
+);
+import AdminSidebar from './AdminSidebar';
+import { notify, confirmAction } from '../../services/feedback';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   BarChart, Bar, Cell
 } from 'recharts';
-import { 
-  LogOut, Calendar, Users, QrCode, 
-  AlertTriangle, RefreshCw,
-  ShieldAlert, UserCheck, Layers, ChevronDown, FileText, Download, Mail, BookOpen, Trash2, UserX,
-  Clock, CheckCircle2, CheckCircle, Edit, Lock, Unlock, CalendarRange, UploadCloud, FileSpreadsheet, ArrowRight
-} from 'lucide-react';
+import { Calendar, Users, Menu, AlertTriangle, RefreshCw, ShieldAlert, Layers, ChevronDown, FileText, Download, Mail, BookOpen, Trash2, UserX, Clock, CheckCircle2, CheckCircle, Edit, Lock, UploadCloud, FileSpreadsheet, ArrowRight } from 'lucide-react';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -57,34 +59,9 @@ const CustomTooltip = ({ active, payload, label }) => {
   return null;
 };
 
-const isDateInWeek = (dateStr, weekId) => {
-  if (!dateStr) return false;
-  let yyyymmdd = dateStr;
-  if (dateStr.includes('/')) {
-    const parts = dateStr.split('/');
-    if (parts.length === 2) {
-      yyyymmdd = `2026-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-    } else if (parts.length === 3) {
-      yyyymmdd = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-    }
-  }
-  const ranges = {
-    w1: { start: '2026-05-25', end: '2026-05-29' },
-    w2: { start: '2026-05-18', end: '2026-05-22' },
-    w3: { start: '2026-05-11', end: '2026-05-15' },
-    w4: { start: '2026-05-04', end: '2026-05-08' }
-  };
-  const range = ranges[weekId] || ranges['w1'];
-  return yyyymmdd >= range.start && yyyymmdd <= range.end;
-};
 
-const formatDateLabel = (dateStr) => {
-  if (!dateStr) return '';
-  if (dateStr.includes('-')) {
-    return dateStr.split('-').slice(1).reverse().join('/');
-  }
-  return dateStr;
-};
+
+
 
 export default function AdminDashboard({ user }) {
   const navigate = useNavigate();
@@ -92,7 +69,9 @@ export default function AdminDashboard({ user }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem("admin_sidebar_collapsed") === "1"; } catch { return false; }
+  });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState('resumen');
@@ -273,13 +252,13 @@ export default function AdminDashboard({ user }) {
     
     const isEnrolled = interStudents.some(s => s.id === alumno.id);
     if (isEnrolled) {
-      alert("El alumno ya está inscrito en esta materia.");
+      notify("El alumno ya está inscrito en esta materia.", 'warning');
       return;
     }
 
     const currentClass = interClasses.find(c => c.id === selectedInterClassId);
     if (currentClass && currentClass.alumnos_inscritos >= currentClass.grupo_cupo) {
-      alert(`No se puede inscribir: Cupo límite de ${currentClass.grupo_cupo} alcanzado.`);
+      notify(`No se puede inscribir: Cupo límite de ${currentClass.grupo_cupo} alcanzado.`, 'warning');
       return;
     }
 
@@ -291,14 +270,14 @@ export default function AdminDashboard({ user }) {
       const updatedList = await api.getIntersemestralStudents(selectedInterClassId);
       setInterStudents(updatedList);
     } catch (err) {
-      alert(err.message || 'Error al inscribir al alumno');
+      notify(err.message || 'Error al inscribir al alumno', 'error');
     }
   };
 
   // Deregister student
   const handleDeregisterStudent = async (alumnoId) => {
     if (!selectedInterClassId) return;
-    if (!window.confirm("¿Estás seguro de que deseas desvincular a este alumno de la materia?")) return;
+    if (!(await confirmAction({ title: 'Desvincular alumno', message: '¿Seguro que deseas desvincular a este alumno de la materia?', confirmLabel: 'Desvincular', danger: true }))) return;
 
     try {
       await api.deregisterStudentIntersemestral(alumnoId, selectedInterClassId);
@@ -307,14 +286,14 @@ export default function AdminDashboard({ user }) {
       const updatedList = await api.getIntersemestralStudents(selectedInterClassId);
       setInterStudents(updatedList);
     } catch (err) {
-      alert(err.message || 'Error al desvincular al alumno');
+      notify(err.message || 'Error al desvincular al alumno', 'error');
     }
   };
 
   // Save capacity
   const handleSaveCupo = async (classId) => {
     if (editingCupoValue === undefined || editingCupoValue < 1) {
-      alert("El cupo mínimo es 1.");
+      notify("El cupo mínimo es 1.", 'warning');
       return;
     }
     
@@ -324,14 +303,14 @@ export default function AdminDashboard({ user }) {
       await loadIntersemestralData();
       await refreshDashboardData();
     } catch (err) {
-      alert(err.message || 'Error al actualizar cupo');
+      notify(err.message || 'Error al actualizar cupo', 'error');
     }
   };
 
   // Save schedule (horario)
   const handleSaveHorario = async (classId) => {
     if (!editingHorarioValue || !editingHorarioValue.trim()) {
-      alert("Por favor introduce un horario válido.");
+      notify("Por favor introduce un horario válido.", 'warning');
       return;
     }
     
@@ -341,13 +320,13 @@ export default function AdminDashboard({ user }) {
       await loadIntersemestralData();
       await refreshDashboardData();
     } catch (err) {
-      alert(err.message || 'Error al actualizar el horario');
+      notify(err.message || 'Error al actualizar el horario', 'error');
     }
   };
 
   // Delete intersemestral class
   const handleDeleteInterClass = async (classId, materiaNombre) => {
-    if (!window.confirm(`¿Estás seguro de que deseas eliminar la materia "${materiaNombre}" de este periodo intersemestral? Esto eliminará también todas las inscripciones asociadas.`)) {
+    if (!(await confirmAction({ title: 'Eliminar materia', message: `Se eliminará "${materiaNombre}" de este periodo intersemestral, junto con todas sus inscripciones.`, confirmLabel: 'Eliminar materia', danger: true }))) {
       return;
     }
     try {
@@ -358,13 +337,13 @@ export default function AdminDashboard({ user }) {
         setSelectedInterClassId(null);
       }
     } catch (err) {
-      alert(err.message || 'Error al eliminar la materia');
+      notify(err.message || 'Error al eliminar la materia', 'error');
     }
   };
 
   // Clear all intersemestral classes
   const handleClearAllInterClasses = async () => {
-    if (!window.confirm("¡ATENCIÓN! Estás a punto de eliminar TODOS los horarios, materias y asignaciones cargadas en este ciclo de golpe. Esto también eliminará a todos los alumnos inscritos de sus clases correspondientes. ¿Deseas continuar?")) {
+    if (!(await confirmAction({ title: 'Vaciar todo el ciclo', message: 'Se eliminarán todos los horarios, materias y asignaciones de este ciclo, y los alumnos quedarán sin clases. Esta acción no se puede deshacer.', confirmLabel: 'Sí, vaciar el ciclo', danger: true }))) {
       return;
     }
     
@@ -373,9 +352,9 @@ export default function AdminDashboard({ user }) {
       setSelectedInterClassId(null);
       await loadIntersemestralData();
       await refreshDashboardData();
-      alert("Se han eliminado todos los horarios y asignaciones del ciclo escolar activo con éxito.");
+      notify("Se han eliminado todos los horarios y asignaciones del ciclo escolar activo con éxito.", 'success');
     } catch (err) {
-      alert(err.message || 'Error al vaciar materias del periodo activo');
+      notify(err.message || 'Error al vaciar materias del periodo activo', 'error');
     }
   };
 
@@ -386,7 +365,7 @@ export default function AdminDashboard({ user }) {
       await api.setActivePeriodoByClave(cycleClave);
       window.location.reload();
     } catch (err) {
-      alert(err.message || 'Error al cambiar de ciclo escolar');
+      notify(err.message || 'Error al cambiar de ciclo escolar', 'error');
       setLoading(false);
     }
   };
@@ -1291,7 +1270,7 @@ export default function AdminDashboard({ user }) {
   const [assignedClassSchedule, setAssignedClassSchedule] = useState('');
   const [savingAssignment, setSavingAssignment] = useState(false);
 
-  const [showInviteStudentModal, setShowInviteStudentModal] = useState(false);
+
   const [inviteStudentEmail, setInviteStudentEmail] = useState('');
   const [selectedGroupIdForInvite, setSelectedGroupIdForInvite] = useState('');
   const [sendingInvite, setSendingInvite] = useState(false);
@@ -1311,17 +1290,17 @@ export default function AdminDashboard({ user }) {
 
   const [alumnosSubTab, setAlumnosSubTab] = useState('invitaciones');
   const [selectedGroupIdForMateria, setSelectedGroupIdForMateria] = useState('');
-  const [selectedMateriaIdForGroup, setSelectedMateriaIdForGroup] = useState('');
+
   const [selectedDocenteIdForGroup, setSelectedDocenteIdForGroup] = useState('');
   const [groupAssignmentSchedule, setGroupAssignmentSchedule] = useState('');
-  const [savingGroupAssignment, setSavingGroupAssignment] = useState(false);
-  const [groupAssignmentError, setGroupAssignmentError] = useState('');
-  const [groupAssignmentSuccess, setGroupAssignmentSuccess] = useState(false);
-  const [assignmentSearchQuery, setAssignmentSearchQuery] = useState('');
-  const [groupAssignmentFilter, setGroupAssignmentFilter] = useState('all');
 
-  const [assignGroupSemesterFilter, setAssignGroupSemesterFilter] = useState('all');
-  const [assignGroupShiftFilter, setAssignGroupShiftFilter] = useState('all');
+
+
+
+
+
+
+
   const [selectedScheduleSlots, setSelectedScheduleSlots] = useState([]);
 
   // States for interactive schedule editor
@@ -1348,8 +1327,8 @@ export default function AdminDashboard({ user }) {
   const [tempGroupTurno, setTempGroupTurno] = useState('Matutino');
   const [tempGroupCupo, setTempGroupCupo] = useState(30);
   const [tempGroupSemestre, setTempGroupSemestre] = useState(1);
-  const [tempGroupTeacherId, setTempGroupTeacherId] = useState('');
-  const [tempGroupSubjectId, setTempGroupSubjectId] = useState('');
+
+
   const [savingTempGroup, setSavingTempGroup] = useState(false);
   const [tempGroupError, setTempGroupError] = useState('');
   const [resizingData, setResizingData] = useState(null);
@@ -1363,31 +1342,10 @@ export default function AdminDashboard({ user }) {
   const [adminDropRequests, setAdminDropRequests] = useState([]);
   const [loadingDropRequests, setLoadingDropRequests] = useState(false);
   const [invitationsSemesterFilter, setInvitationsSemesterFilter] = useState('all');
-  const [groupAssignmentSemesterFilter, setGroupAssignmentSemesterFilter] = useState('all');
-  const [activeScheduleDay, setActiveScheduleDay] = useState('Lu');
 
-  const parseHorario = (horarioStr) => {
-    if (!horarioStr) return [];
-    const slots = [];
-    const segments = horarioStr.split(',').map(s => s.trim());
-    segments.forEach(seg => {
-      const spaceIndex = seg.indexOf(' ');
-      if (spaceIndex === -1) return;
-      const day = seg.substring(0, spaceIndex).trim();
-      const timeParts = seg.substring(spaceIndex + 1).split('/');
-      timeParts.forEach(tp => {
-        const hours = tp.split('-').map(h => parseInt(h));
-        if (hours.length === 2 && !isNaN(hours[0]) && !isNaN(hours[1])) {
-          const start = hours[0];
-          const end = hours[1];
-          for (let h = start; h < end; h++) {
-            slots.push({ day, hour: h });
-          }
-        }
-      });
-    });
-    return slots;
-  };
+
+
+
 
   const formatHorario = (selectedSlots) => {
     if (!selectedSlots || selectedSlots.length === 0) return '';
@@ -1600,7 +1558,7 @@ export default function AdminDashboard({ user }) {
       setTimeout(() => setReminderToast({ show: false, teacherName: '' }), 4000);
     } catch (err) {
       console.error("Error saving schedule changes:", err);
-      alert(err.message || "Error al guardar los cambios del horario.");
+      notify(err.message || "Error al guardar los cambios del horario.", 'error');
     } finally {
       setSavingScheduleChanges(false);
     }
@@ -1814,9 +1772,9 @@ export default function AdminDashboard({ user }) {
     setShowEditClassModal(false);
   };
 
-  const handleUnassignFromModal = () => {
+  const handleUnassignFromModal = async () => {
     if (!editingClassData) return;
-    if (window.confirm(`¿Estás seguro de que deseas desvincular la materia "${editingClassData.name}"?`)) {
+    if (await confirmAction({ title: 'Desvincular materia', message: `¿Seguro que deseas desvincular la materia "${editingClassData.name}"?`, confirmLabel: 'Desvincular', danger: true })) {
       const assignmentId = editingClassData.id;
       
       if (!assignmentId.startsWith('temp-')) {
@@ -1883,35 +1841,9 @@ export default function AdminDashboard({ user }) {
     });
   }, [assignmentOptions?.grupos, inviteGroupSemesterFilter, inviteGroupShiftFilter]);
 
-  const filteredGroupsForAssign = useMemo(() => {
-    if (!assignmentOptions?.grupos) return [];
-    return assignmentOptions.grupos.filter(g => {
-      const semMatch = assignGroupSemesterFilter === 'all' ? true : String(g.semestre) === String(assignGroupSemesterFilter);
-      const shiftMatch = assignGroupShiftFilter === 'all' ? true : g.turno.toLowerCase() === assignGroupShiftFilter.toLowerCase();
-      return semMatch && shiftMatch;
-    });
-  }, [assignmentOptions?.grupos, assignGroupSemesterFilter, assignGroupShiftFilter]);
 
-  const filteredAssignments = useMemo(() => {
-    const query = assignmentSearchQuery.trim().toLowerCase();
-    const grpFilter = groupAssignmentFilter;
-    let list = assignmentOptions?.asignaciones || [];
-    if (groupAssignmentSemesterFilter !== 'all') {
-      list = list.filter(a => String(a.semestre) === String(groupAssignmentSemesterFilter));
-    }
-    if (grpFilter !== 'all') {
-      list = list.filter(a => String(a.grupo_id) === String(grpFilter));
-    }
-    if (query) {
-      list = list.filter(a => 
-        (a.materia_nombre || '').toLowerCase().includes(query) ||
-        (a.materia_clave || '').toLowerCase().includes(query) ||
-        (a.docente_nombre || '').toLowerCase().includes(query) ||
-        (a.grupo_clave || '').toLowerCase().includes(query)
-      );
-    }
-    return list;
-  }, [assignmentOptions?.asignaciones, assignmentSearchQuery, groupAssignmentFilter, groupAssignmentSemesterFilter]);
+
+
 
   const groupOptionsForAlumnos = useMemo(() => {
     if (!assignmentOptions?.grupos) return [];
@@ -1929,58 +1861,15 @@ export default function AdminDashboard({ user }) {
     });
   }, [assignmentOptions?.grupos, invitationsSemesterFilter]);
 
-  const groupOptionsForAssignments = useMemo(() => {
-    if (!assignmentOptions?.grupos) return [];
-    return assignmentOptions.grupos.filter(g => {
-      if (g.clave === '*') return false;
-      return groupAssignmentSemesterFilter === 'all' ? true : String(g.semestre) === String(groupAssignmentSemesterFilter);
-    });
-  }, [assignmentOptions?.grupos, groupAssignmentSemesterFilter]);
 
-  const selectedGroupTurno = useMemo(() => {
-    if (!selectedGroupIdForMateria || !assignmentOptions?.grupos) return null;
-    const group = assignmentOptions.grupos.find(g => String(g.id) === String(selectedGroupIdForMateria));
-    return group ? group.turno : null;
-  }, [selectedGroupIdForMateria, assignmentOptions?.grupos]);
 
-  const hoursToShow = useMemo(() => {
-    if (selectedGroupTurno === 'Matutino') {
-      return Array.from({ length: 8 }, (_, i) => i + 7);
-    } else if (selectedGroupTurno === 'Vespertino') {
-      return Array.from({ length: 9 }, (_, i) => i + 13);
-    }
-    return Array.from({ length: 15 }, (_, i) => i + 7);
-  }, [selectedGroupTurno]);
 
-  const conflictSlots = useMemo(() => {
-    const slots = [];
-    const assignments = assignmentOptions?.asignaciones || [];
-    assignments.forEach(asg => {
-      const isGroupConflict = selectedGroupIdForMateria && String(asg.grupo_id) === String(selectedGroupIdForMateria);
-      const isTeacherConflict = selectedDocenteIdForGroup && String(asg.docente_id) === String(selectedDocenteIdForGroup);
-      if (isGroupConflict || isTeacherConflict) {
-        const parsed = parseHorario(asg.horario);
-        slots.push(...parsed.map(s => ({
-          ...s,
-          reason: isGroupConflict 
-            ? `Grupo ocupado con "${asg.materia_nombre}" (${asg.docente_nombre})` 
-            : `Docente ocupado con "${asg.materia_nombre}" en grupo ${asg.grupo_clave}`
-        })));
-      }
-    });
-    return slots;
-  }, [assignmentOptions?.asignaciones, selectedGroupIdForMateria, selectedDocenteIdForGroup]);
 
-  const toggleScheduleSlot = (day, hour) => {
-    setSelectedScheduleSlots(prev => {
-      const exists = prev.some(s => s.day === day && s.hour === hour);
-      if (exists) {
-        return prev.filter(s => !(s.day === day && s.hour === hour));
-      } else {
-        return [...prev, { day, hour }];
-      }
-    });
-  };
+
+
+
+
+
 
   useEffect(() => {
     const formatted = formatHorario(selectedScheduleSlots);
@@ -2006,41 +1895,9 @@ export default function AdminDashboard({ user }) {
     classData: null
   });
 
-  const getFilteredMateriasOptions = () => {
-    if (!assignmentOptions.materias) return [];
-    if (!isIntersemestral) return assignmentOptions.materias;
-    const genericSub = assignmentOptions.materias.find(m => m.nombre === 'Intersemestral');
-    const activeSubIds = new Set(interClasses.map(c => c.materia_id));
-    const activeSubs = assignmentOptions.materias.filter(m => activeSubIds.has(m.id || m.materia_id));
-    const combined = [];
-    if (genericSub) combined.push(genericSub);
-    activeSubs.forEach(m => {
-      const mId = m.id || m.materia_id;
-      const genId = genericSub ? (genericSub.id || genericSub.materia_id) : null;
-      if (mId !== genId) {
-        combined.push(m);
-      }
-    });
-    return combined;
-  };
 
-  const getFilteredGruposOptions = () => {
-    if (!assignmentOptions.grupos) return [];
-    if (!isIntersemestral) return assignmentOptions.grupos;
-    const genericGrp = assignmentOptions.grupos.find(g => g.clave === 'Intersemestral');
-    const activeGrpIds = new Set(interClasses.map(c => c.grupo_id));
-    const activeGrps = assignmentOptions.grupos.filter(g => activeGrpIds.has(g.id || g.grupo_id));
-    const combined = [];
-    if (genericGrp) combined.push(genericGrp);
-    activeGrps.forEach(g => {
-      const gId = g.id || g.grupo_id;
-      const genId = genericGrp ? (genericGrp.id || genericGrp.grupo_id) : null;
-      if (gId !== genId) {
-        combined.push(g);
-      }
-    });
-    return combined;
-  };
+
+
 
   const handleAssignClassClick = async () => {
     setLoadingAssignmentOptions(true);
@@ -2066,24 +1923,7 @@ export default function AdminDashboard({ user }) {
     }
   };
 
-  const handleInviteStudentClick = async () => {
-    setLoadingAssignmentOptions(true);
-    setInviteStudentEmail('');
-    setSelectedGroupIdForInvite('');
-    setInviteError('');
-    setInviteSuccess(false);
-    setInviteGroupSemesterFilter('all');
-    setInviteGroupShiftFilter('all');
-    try {
-      const options = await api.getAssignmentOptions();
-      setAssignmentOptions(options);
-      setShowInviteStudentModal(true);
-    } catch (err) {
-      console.error("Error loading assignment options for invitation:", err);
-    } finally {
-      setLoadingAssignmentOptions(false);
-    }
-  };
+
 
   const handleSendStudentInvitation = async (e) => {
     e.preventDefault();
@@ -2124,66 +1964,9 @@ export default function AdminDashboard({ user }) {
     }
   };
 
-  const handleSaveGroupAssignment = async (e) => {
-    e.preventDefault();
-    if (!selectedGroupIdForMateria || !selectedMateriaIdForGroup || !selectedDocenteIdForGroup) {
-      setGroupAssignmentError('Todos los campos son obligatorios.');
-      return;
-    }
-    setSavingGroupAssignment(true);
-    setGroupAssignmentError('');
-    setGroupAssignmentSuccess(false);
-    try {
-      await api.createAssignment({
-        docenteId: parseInt(selectedDocenteIdForGroup),
-        materiaId: parseInt(selectedMateriaIdForGroup),
-        grupoId: parseInt(selectedGroupIdForMateria),
-        horario: groupAssignmentSchedule
-      });
-      setGroupAssignmentSuccess(true);
-      setSelectedMateriaIdForGroup('');
-      setGroupAssignmentSchedule('Lu-Mi 08:00');
-      await loadAlumnosOverviewData();
 
-      const updatedAdminSummary = await api.getAdminSummary({ search: adminSearch, shift: adminShift, week: selectedWeek });
-      setAdminData(updatedAdminSummary);
 
-      setTimeout(() => setGroupAssignmentSuccess(false), 4000);
-    } catch (err) {
-      console.error("Error saving group assignment:", err);
-      setGroupAssignmentError(err.message || 'Error al asignar la materia. Compruebe si ya está asignada.');
-    } finally {
-      setSavingGroupAssignment(false);
-    }
-  };
 
-  const handleDeleteGroupAssignment = (assignmentId, materiaNombre, grupoClave) => {
-    setConfirmModal({
-      isOpen: true,
-      title: 'Desvincular Materia del Grupo',
-      message: `¿Estás seguro de que deseas desvincular la materia "${materiaNombre}" del grupo "${grupoClave}"? Todos los alumnos de este grupo serán desvinculados de esta materia y se perderán sus registros de asistencia. Esta acción no se puede deshacer.`,
-      confirmText: 'Desvincular',
-      cancelText: 'Cancelar',
-      isDanger: true,
-      onConfirm: async () => {
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        try {
-          await api.deleteAssignment(assignmentId);
-          await loadAlumnosOverviewData();
-
-          const updatedAdminSummary = await api.getAdminSummary({ search: adminSearch, shift: adminShift, week: selectedWeek });
-          setAdminData(updatedAdminSummary);
-
-          setReminderToast({ show: true, teacherName: `Materia desvinculada con éxito` });
-          setTimeout(() => setReminderToast({ show: false, teacherName: '' }), 4000);
-        } catch (err) {
-          console.error("Error deleting assignment:", err);
-          setReminderToast({ show: true, teacherName: `Error: ${err.message || 'No se pudo desvincular'}` });
-          setTimeout(() => setReminderToast({ show: false, teacherName: '' }), 4000);
-        }
-      }
-    });
-  };
 
   const handleAdminApproveDropRequest = (requestId, alumnoNombre, courseName) => {
     setConfirmModal({
@@ -2206,7 +1989,7 @@ export default function AdminDashboard({ user }) {
           setTimeout(() => setReminderToast({ show: false, teacherName: '' }), 4000);
         } catch (err) {
           console.error("Error approving drop request:", err);
-          alert(err.message || 'No se pudo aprobar la solicitud.');
+          notify(err.message || 'No se pudo aprobar la solicitud.', 'error');
         }
       }
     });
@@ -2230,7 +2013,7 @@ export default function AdminDashboard({ user }) {
           setTimeout(() => setReminderToast({ show: false, teacherName: '' }), 4000);
         } catch (err) {
           console.error("Error rejecting drop request:", err);
-          alert(err.message || 'No se pudo rechazar la solicitud.');
+          notify(err.message || 'No se pudo rechazar la solicitud.', 'error');
         }
       }
     });
@@ -2268,7 +2051,7 @@ export default function AdminDashboard({ user }) {
       setAdminData(updatedAdminSummary);
     } catch (err) {
       console.error("Error creating assignment:", err);
-      alert(err.message || "Error al asignar la clase. Compruebe si ya está asignada.");
+      notify(err.message || "Error al asignar la clase. Compruebe si ya está asignada.", 'error');
     } finally {
       setSavingAssignment(false);
     }
@@ -2508,7 +2291,7 @@ export default function AdminDashboard({ user }) {
       const options = await api.getAssignmentOptions();
       setAssignmentOptions(options);
       
-      alert(`Grupo temporal "${tempGroupClave}" creado con éxito.`);
+      notify(`Grupo temporal "${tempGroupClave}" creado con éxito.`, 'success');
       setShowCreateTempGroupModal(false);
       setTempGroupClave('');
       setTempGroupTurno('Matutino');
@@ -2521,49 +2304,7 @@ export default function AdminDashboard({ user }) {
     }
   };
 
-  const getWeeklySchedule = (grupos) => {
-    const days = [
-      { key: 'Lunes', label: 'Lunes' },
-      { key: 'Martes', label: 'Martes' },
-      { key: 'Miércoles', label: 'Miércoles' },
-      { key: 'Jueves', label: 'Jueves' },
-      { key: 'Viernes', label: 'Viernes' }
-    ];
-    
-    if (!grupos) return days.map(d => ({ ...d, classes: [] }));
 
-    return days.map(d => {
-      const classesForDay = [];
-      grupos.forEach(g => {
-        const scheduleStr = g.schedule || '';
-        const matchesDay = (
-          (d.key === 'Lunes' && /(lunes|\blu\b|\blu-|^lu-)/i.test(scheduleStr)) ||
-          (d.key === 'Martes' && /(martes|\bma\b|\bma-|^ma-)/i.test(scheduleStr)) ||
-          (d.key === 'Miércoles' && /(mi(e|é)rcoles|\bmi\b|\bmi-|^mi-)/i.test(scheduleStr)) ||
-          (d.key === 'Jueves' && /(jueves|\bju\b|\bju-|^ju-)/i.test(scheduleStr)) ||
-          (d.key === 'Viernes' && /(viernes|\bvi\b|\bvi-|^vi-)/i.test(scheduleStr))
-        );
-        
-        if (matchesDay) {
-          const timeMatch = scheduleStr.match(/\d{2}:\d{2}(?:\s*-\s*\d{2}:\d{2})?(?:\s*(?:am|pm))?/i);
-          const time = timeMatch ? timeMatch[0] : scheduleStr.replace(/(lunes|martes|miércoles|miercoles|jueves|viernes|lu-mi|ma-ju|lu|ma|mi|ju|vi|y)/gi, '').trim();
-          classesForDay.push({
-            id: g.id,
-            name: g.name,
-            key: g.key,
-            time: time || 'Horario no especificado',
-            schedule: g.schedule,
-            totalStudents: g.totalStudents,
-            asistencia_promedio: g.asistencia_promedio
-          });
-        }
-      });
-      return {
-        ...d,
-        classes: classesForDay
-      };
-    });
-  };
 
   const handleSendReminder = (teacherName) => {
     setReminderToast({ show: true, teacherName });
@@ -3039,6 +2780,23 @@ export default function AdminDashboard({ user }) {
     }
   }, [adminSelectedTeacherId, adminData?.docentes, selectedWeek, loading]);
 
+  // Refresca los indicadores sin volver a mostrar la pantalla de carga
+  // (la usan Grupos y Asignaciones después de guardar cambios).
+  const fetchAdminDashboardData = async () => {
+    const data = await api.getAdminSummary({ search: adminSearch, shift: adminShift, week: selectedWeek });
+    setAdminData(data);
+  };
+
+  const refreshAssignmentOptions = async () => {
+    try {
+      const options = await api.getAssignmentOptions();
+      setAssignmentOptions(options);
+      await fetchAdminDashboardData();
+    } catch (e) {
+      console.error('Error refreshing options:', e);
+    }
+  };
+
   const loadAlumnosOverviewData = async () => {
     setLoadingAlumnosData(true);
     setLoadingDropRequests(true);
@@ -3094,238 +2852,43 @@ export default function AdminDashboard({ user }) {
     );
   }
 
-  const handleLogoClick = () => {
-    if (window.innerWidth < 768) {
-      setIsMobileMenuOpen(!isMobileMenuOpen);
-    } else {
-      setIsSidebarCollapsed(!isSidebarCollapsed);
-    }
-  };
-
   return (
     <div className="h-screen overflow-hidden bg-bg-base text-txt-base flex flex-col md:flex-row theme-transition">
       
-      {/* Mobile Header Bar */}
-      <div className="md:hidden w-full bg-bg-surface border-b border-bdr-base p-4 flex justify-between items-center z-30 shrink-0 theme-transition">
-        <div 
-          onClick={handleLogoClick}
-          className="flex items-center cursor-pointer select-none h-8"
+      {/* Barra superior móvil */}
+      <div className="md:hidden w-full bg-[#0b1f4d] text-white px-4 h-16 flex justify-between items-center z-30 shrink-0">
+        <button
+          type="button"
+          onClick={() => setIsMobileMenuOpen(true)}
+          aria-label="Abrir menú"
+          className="inline-flex items-center gap-3 cursor-pointer"
         >
-          <img 
-            src={isDark ? rinoasistBannerDark : rinoasistBanner} 
-            alt="RinoAsist Logo" 
-            className="h-8 w-auto object-contain"
-          />
-        </div>
-        
-        <div className="flex items-center gap-2.5">
-          <ThemeToggle />
-          <button 
-            onClick={() => setIsMobileMenuOpen(true)} 
-            className="p-2 border border-bdr-base bg-bg-card rounded-xl text-txt-muted hover:text-brand-primary cursor-pointer active:scale-95 transition-all"
-          >
-            <Layers className="w-4.5 h-4.5" />
-          </button>
-        </div>
+          <Menu className="w-5 h-5" aria-hidden="true" />
+          <span className="font-bold">RinoAsist</span>
+        </button>
+        <ThemeToggle compact />
       </div>
 
-      {/* Mobile Drawer Backdrop overlay */}
-      {isMobileMenuOpen && (
-        <div 
-          onClick={() => setIsMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-sm md:hidden transition-all duration-300"
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside className={`
-        fixed inset-y-0 left-0 z-50 w-64 md:relative md:translate-x-0 md:h-screen
-        bg-bg-surface border-r border-bdr-base flex flex-col justify-between shrink-0
-        sidebar-transition overflow-y-auto transform
-        ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-        ${isSidebarCollapsed ? 'md:w-20' : 'md:w-64'}
-      `}>
-        <div>
-          <div 
-            onClick={handleLogoClick}
-            className={`border-b border-bdr-base flex items-center theme-transition cursor-pointer hover:bg-bg-base/40 active:scale-[0.98] select-none h-20 transition-all duration-300 ${isSidebarCollapsed ? 'p-2 justify-center' : 'p-4 justify-start'}`}
-          >
-            <div className={`overflow-hidden transition-all duration-300 ease-in-out relative flex items-center shrink-0 ${isSidebarCollapsed ? 'w-16 h-16' : 'w-52 h-12'}`}>
-              {(!isDark && isSidebarCollapsed) ? (
-                <img 
-                  src={rinoasistCollapsedLight} 
-                  alt="RinoAsist Icon" 
-                  className="h-full w-full object-contain animate-fadeIn"
-                />
-              ) : (
-                <img 
-                  src={isDark ? rinoasistBannerDark : rinoasistBanner} 
-                  alt="RinoAsist Logo" 
-                  className={isSidebarCollapsed 
-                    ? "h-[46px] w-auto max-w-none absolute left-0 top-[9px] object-contain object-left" 
-                    : "h-[46px] w-auto object-contain object-left"
-                  }
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="p-5 border-b border-bdr-base bg-bg-base/30 theme-transition flex justify-center md:block">
-            <div className="flex items-center gap-3">
-              <div className="bg-brand-primary/10 text-brand-primary p-2.5 rounded-xl border border-brand-primary/20 font-bold text-lg shrink-0 w-11 h-11 flex items-center justify-center">
-                {user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-              </div>
-              <div className={`overflow-hidden transition-all duration-300 ease-in-out flex flex-col justify-center ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-36 opacity-100 ml-1'}`}>
-                <h4 className="font-bold text-sm truncate">{user.name}</h4>
-                <span className="text-xs text-txt-muted capitalize block font-semibold mt-0.5 whitespace-nowrap">
-                  🛡️ Administrador
-                </span>
-                <span className="text-[9px] text-brand-primary font-bold bg-brand-primary/10 border border-brand-primary/15 px-1.5 py-0.5 rounded mt-1.5 inline-block w-fit whitespace-nowrap">
-                  Ciclo: {getSchoolCycle()}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <nav className="p-4 space-y-1">
-            <div className={`text-[10px] font-bold text-txt-subtle uppercase tracking-widest px-3 mb-2 transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'h-0 opacity-0 mb-0' : 'h-4 opacity-100'}`}>
-              Panel principal
-            </div>
-            <button 
-              onClick={() => {
-                setActiveTab('resumen');
-                setIsMobileMenuOpen(false);
-              }}
-              className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                activeTab === 'resumen'
-                  ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                  : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-              } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-            >
-              <Layers className="w-4 h-4 shrink-0" />
-              <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                {isIntersemestral ? 'Control Intersemestral' : 'Resumen'}
-              </span>
-            </button>
-            <button 
-              onClick={() => {
-                setActiveTab('docentes');
-                setIsMobileMenuOpen(false);
-              }}
-              className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                activeTab === 'docentes'
-                  ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                  : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-              } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-            >
-              <Users className="w-4 h-4 shrink-0" />
-              <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                Docentes
-              </span>
-            </button>
-            {!isIntersemestral && (
-              <button 
-                onClick={() => {
-                  setActiveTab('alumnos');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                  activeTab === 'alumnos'
-                    ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                    : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-                } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-              >
-                <UserCheck className="w-4 h-4 shrink-0" />
-                <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                  Alumnos
-                </span>
-              </button>
-            )}
-            {!isIntersemestral && (
-              <button 
-                onClick={() => {
-                  setActiveTab('grupos');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                  activeTab === 'grupos'
-                    ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                    : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-                } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-              >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                  Grupos
-                </span>
-              </button>
-            )}
-            {!isIntersemestral && (
-              <button 
-                onClick={() => {
-                  setActiveTab('asignaciones');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                  activeTab === 'asignaciones'
-                    ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                    : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-                } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-              >
-                <CalendarRange className="w-4 h-4 shrink-0" />
-                <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                  Asignar Materias
-                </span>
-              </button>
-            )}
-            {!isIntersemestral && (
-              <button 
-                onClick={() => {
-                  setActiveTab('desersion');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                  activeTab === 'desersion'
-                    ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                    : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-                } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-              >
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                  Deserción
-                </span>
-              </button>
-            )}
-            <button 
-              onClick={() => {
-                setActiveTab('justificantes');
-                setIsMobileMenuOpen(false);
-              }}
-              className={`w-full text-left py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${
-                activeTab === 'justificantes'
-                  ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
-                  : 'hover:bg-bg-base/40 text-txt-muted hover:text-brand-primary border border-transparent'
-              } ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-            >
-              <FileText className="w-4 h-4 shrink-0" />
-              <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-3'}`}>
-                Justificantes
-              </span>
-            </button>
-          </nav>
-        </div>
-
-        <div className="p-4 border-t border-bdr-base space-y-4 theme-transition">
-          <button 
-            onClick={handleLogout}
-            className={`w-full bg-bg-base hover:bg-rose-500/10 text-txt-muted hover:text-rose-600 border border-bdr-base hover:border-rose-500/20 py-2.5 px-3 rounded-xl flex items-center font-semibold text-sm cursor-pointer transition-all ${isSidebarCollapsed ? 'justify-center' : 'justify-start'}`}
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            <span className={`transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-28 opacity-100 ml-2.5'}`}>
-              Cerrar Sesión
-            </span>
-          </button>
-        </div>
-      </aside>
+      <AdminSidebar
+        user={user}
+        activeTab={activeTab}
+        onNavigate={(tab) => {
+          setActiveTab(tab);
+          setIsMobileMenuOpen(false);
+        }}
+        isIntersemestral={isIntersemestral}
+        atRiskCount={adminData?.kpis?.atRisk}
+        collapsed={isSidebarCollapsed}
+        onToggleCollapsed={() => {
+          setIsSidebarCollapsed((prev) => {
+            try { localStorage.setItem("admin_sidebar_collapsed", prev ? "0" : "1"); } catch { /* sin almacenamiento */ }
+            return !prev;
+          });
+        }}
+        mobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+        onLogout={handleLogout}
+      />
 
       {/* Main Content Area */}
       <main ref={mainContentRef} className="flex-grow p-6 md:p-10 space-y-8 overflow-y-auto">
@@ -5411,46 +4974,32 @@ export default function AdminDashboard({ user }) {
             </div>
           )}
 
-          {activeTab === 'grupos' && (
-            <GruposTab 
-              assignmentOptions={assignmentOptions}
-              isPastCycle={isPastCycle}
-              onRefreshOptions={async () => {
-                try {
-                  const options = await api.getAssignmentOptions();
-                  setAssignmentOptions(options);
-                  await fetchAdminDashboardData();
-                } catch (e) {
-                  console.error('Error refreshing options:', e);
-                }
-              }}
-            />
-          )}
+          <Suspense fallback={<TabLoader />}>
+            {activeTab === 'grupos' && (
+              <GruposTab
+                assignmentOptions={assignmentOptions}
+                isPastCycle={isPastCycle}
+                onRefreshOptions={refreshAssignmentOptions}
+              />
+            )}
 
-          {activeTab === 'asignaciones' && (
-            <AsignacionesTab
-              assignmentOptions={assignmentOptions}
-              isPastCycle={isPastCycle}
-              onRefreshOptions={async () => {
-                try {
-                  const options = await api.getAssignmentOptions();
-                  setAssignmentOptions(options);
-                  await fetchAdminDashboardData();
-                } catch (e) {
-                  console.error('Error refreshing options:', e);
-                }
-              }}
-              onOpenImportModal={() => setIsImportModalOpen(true)}
-            />
-          )}
+            {activeTab === 'asignaciones' && (
+              <AsignacionesTab
+                assignmentOptions={assignmentOptions}
+                isPastCycle={isPastCycle}
+                onRefreshOptions={refreshAssignmentOptions}
+                onOpenImportModal={() => setIsImportModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'desersion' && (
-            <DesersionTab adminData={adminData} selectedWeek={selectedWeek} setSelectedWeek={setSelectedWeek} />
-          )}
+            {activeTab === 'desersion' && (
+              <DesersionTab adminData={adminData} selectedWeek={selectedWeek} setSelectedWeek={setSelectedWeek} />
+            )}
 
-          {activeTab === 'justificantes' && (
-            <JustificantesTab />
-          )}
+            {activeTab === 'justificantes' && (
+              <JustificantesTab />
+            )}
+          </Suspense>
         </div>
       </main>
 

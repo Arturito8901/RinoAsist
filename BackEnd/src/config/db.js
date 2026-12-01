@@ -24,6 +24,9 @@ const config = {
   password: process.env.SQL_PASSWORD,
   server: process.env.SQL_SERVER,
   database: process.env.SQL_DATABASE,
+  // Azure SQL serverless se pausa sola y tarda en despertar más que los 15 s por defecto
+  connectionTimeout: Number(process.env.SQL_CONNECT_TIMEOUT_MS) || 60000,
+  requestTimeout: Number(process.env.SQL_REQUEST_TIMEOUT_MS) || 30000,
   options: {
     encrypt: process.env.SQL_ENCRYPT === "true",
     trustServerCertificate: process.env.SQL_TRUST_CERT === "true",

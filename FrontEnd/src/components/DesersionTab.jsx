@@ -1,20 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  ShieldAlert, AlertTriangle, UserCheck, Users, Search, 
-  ChevronDown, ChevronUp, Download, Printer, Check, X, Clock, FileText,
-  TrendingDown, Info, ArrowUpRight, ArrowDownRight, MoveRight
-} from 'lucide-react';
+import { ShieldAlert, AlertTriangle, UserCheck, Search, ChevronDown, ChevronUp, Download, Printer, Check, X, Clock, FileText, TrendingDown, Info, ArrowUpRight, ArrowDownRight, MoveRight } from 'lucide-react';
 import { api } from '../services/api';
 
 // Spanish Month Names helper
-const getFormattedDate = () => {
-  return new Date().toLocaleDateString('es-MX', { 
-    weekday: 'long', 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric' 
-  });
-};
+
 
 // Deterministic seed-based random generator
 const seedRandom = (str) => {

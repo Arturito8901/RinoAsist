@@ -1,4 +1,4 @@
-import { runQuery, sql, getPool } from "../config/db.js";
+import { runQuery, sql, getPool, withTransaction } from "../config/db.js";
 
 export const getAlumnosOverview = async (req, res) => {
   const { ciclo = null } = req.query;
@@ -572,121 +572,127 @@ export const updateAlumno = async (req, res) => {
   }
 };
 
+// Promueve a los alumnos al siguiente semestre e inscribe al grupo correspondiente del
+// periodo activo. Se hace con pocas consultas por lotes y en una sola transacción:
+// o se promueve a todos, o a nadie (antes eran varias consultas sueltas por alumno).
 export const syncStudentEnrollmentsForActivePeriod = async () => {
-  const pool = await getPool();
   try {
+    const pool = await getPool();
     const activePeriodResult = await pool.request().query(`
       SELECT TOP 1 periodo_id, nombre FROM dbo.PeriodosEscolares WHERE activo = 1 ORDER BY creado_en DESC
     `);
     const activePeriod = activePeriodResult.recordset[0];
     if (!activePeriod) return;
+    if (activePeriod.nombre?.toLowerCase().includes("intersemestral")) return;
     const activePeriodId = activePeriod.periodo_id;
-    const isInter = activePeriod.nombre?.toLowerCase().includes("intersemestral");
+    const periodParam = { name: "activePeriodId", type: sql.Int, value: activePeriodId };
 
-    if (isInter) return;
+    const summary = await withTransaction(async (tx) => {
+      // Última inscripción previa al periodo activo de cada alumno activo
+      const lastEnrollments = (await tx.query(`
+        SELECT alumno_id, semestre, clave, turno, carrera_id, grupo_semestre
+        FROM (
+          SELECT u.usuario_id AS alumno_id, pa.semestre, g.clave, g.turno, g.carrera_id,
+                 g.semestre AS grupo_semestre,
+                 ROW_NUMBER() OVER (PARTITION BY u.usuario_id ORDER BY ad.periodo_id DESC) AS rn
+          FROM dbo.Usuarios u
+          JOIN dbo.PerfilesAlumnos pa ON pa.usuario_id = u.usuario_id
+          JOIN dbo.Inscripciones i ON i.alumno_id = u.usuario_id
+          JOIN dbo.AsignacionesDocentes ad ON ad.asignacion_id = i.asignacion_id
+          JOIN dbo.Grupos g ON g.grupo_id = ad.grupo_id
+          WHERE u.activo = 1 AND u.rol_id = 3 AND ad.periodo_id < @activePeriodId
+        ) t
+        WHERE rn = 1
+      `, [periodParam])).recordset;
 
-    const studentsResult = await pool.request().query(`
-      SELECT u.usuario_id, pa.semestre
-      FROM dbo.Usuarios u
-      JOIN dbo.PerfilesAlumnos pa ON u.usuario_id = pa.usuario_id
-      WHERE u.activo = 1 AND u.rol_id = 3
-    `);
+      if (lastEnrollments.length === 0) return null;
 
-    for (const student of studentsResult.recordset) {
-      try {
-        const studentId = student.usuario_id;
-        const currentSemestre = student.semestre;
+      const groupsResult = await tx.query("SELECT grupo_id, clave FROM dbo.Grupos");
+      const groupByClave = new Map(
+        groupsResult.recordset.map((g) => [String(g.clave).toLowerCase(), g.grupo_id])
+      );
 
-        const lastEnrollResult = await pool.request()
-          .input("studentId", sql.Int, studentId)
-          .input("activePeriodId", sql.Int, activePeriodId)
-          .query(`
-            SELECT TOP 1 g.clave, g.grupo_id, g.turno, g.carrera_id, ad.periodo_id, g.semestre AS grupo_semestre
-            FROM dbo.Inscripciones i
-            JOIN dbo.AsignacionesDocentes ad ON i.asignacion_id = ad.asignacion_id
-            JOIN dbo.Grupos g ON ad.grupo_id = g.grupo_id
-            WHERE i.alumno_id = @studentId AND ad.periodo_id < @activePeriodId
-            ORDER BY ad.periodo_id DESC
-          `);
+      const graduated = [];
+      const semesterUpdates = [];
+      const enrollTargets = [];
+      let createdGroups = 0;
 
-        if (lastEnrollResult.recordset.length === 0) continue;
-
-        const lastEnroll = lastEnrollResult.recordset[0];
-        const oldKey = lastEnroll.clave;
-        const oldSemestre = lastEnroll.grupo_semestre;
-
-        const nextSemester = oldSemestre + 1;
-
+      for (const student of lastEnrollments) {
+        const nextSemester = student.grupo_semestre + 1;
         if (nextSemester > 9) {
-          await pool.request()
-            .input("studentId", sql.Int, studentId)
-            .query("UPDATE dbo.Usuarios SET activo = 0 WHERE usuario_id = @studentId");
-          console.log(`[student promotion] Student ${studentId} graduated.`);
+          graduated.push(student.alumno_id);
           continue;
         }
-
-        if (currentSemestre !== nextSemester) {
-          await pool.request()
-            .input("studentId", sql.Int, studentId)
-            .input("semester", sql.Int, nextSemester)
-            .query("UPDATE dbo.PerfilesAlumnos SET semestre = @semester WHERE usuario_id = @studentId");
+        if (student.semestre !== nextSemester) {
+          semesterUpdates.push({ alumno_id: student.alumno_id, semestre: nextSemester });
         }
 
-        const nextKey = getNextSemesterGroupKey(oldKey);
+        const nextKey = getNextSemesterGroupKey(student.clave);
         if (!nextKey) continue;
 
-        let newGroupId = null;
-        const targetGroupResult = await pool.request()
-          .input("clave", sql.VarChar, nextKey)
-          .query("SELECT grupo_id FROM dbo.Grupos WHERE clave = @clave");
-
-        if (targetGroupResult.recordset.length > 0) {
-          newGroupId = targetGroupResult.recordset[0].grupo_id;
-        } else {
-          const insertGroup = await pool.request()
-            .input("clave", sql.VarChar, nextKey)
-            .input("semestre", sql.TinyInt, nextSemester)
-            .input("turno", sql.VarChar, lastEnroll.turno || 'Matutino')
-            .input("carreraId", sql.Int, lastEnroll.carrera_id)
-            .query(`
-              INSERT INTO dbo.Grupos (clave, semestre, turno, cupo, carrera_id)
-              OUTPUT INSERTED.grupo_id
-              VALUES (@clave, @semestre, @turno, 30, @carreraId)
-            `);
-          newGroupId = insertGroup.recordset[0].grupo_id;
+        let groupId = groupByClave.get(nextKey.toLowerCase());
+        if (!groupId) {
+          const inserted = await tx.query(`
+            INSERT INTO dbo.Grupos (clave, semestre, turno, cupo, carrera_id)
+            OUTPUT INSERTED.grupo_id
+            VALUES (@clave, @semestre, @turno, 30, @carreraId)
+          `, [
+            { name: "clave", type: sql.VarChar, value: nextKey },
+            { name: "semestre", type: sql.TinyInt, value: nextSemester },
+            { name: "turno", type: sql.VarChar, value: student.turno || "Matutino" },
+            { name: "carreraId", type: sql.Int, value: student.carrera_id },
+          ]);
+          groupId = inserted.recordset[0].grupo_id;
+          groupByClave.set(nextKey.toLowerCase(), groupId);
+          createdGroups += 1;
         }
-
-        if (newGroupId) {
-          const newAsignaciones = await pool.request()
-            .input("groupId", sql.Int, newGroupId)
-            .input("periodId", sql.Int, activePeriodId)
-            .query(`
-              SELECT asignacion_id FROM dbo.AsignacionesDocentes
-              WHERE grupo_id = @groupId AND periodo_id = @periodId
-            `);
-
-          for (const a of newAsignaciones.recordset) {
-            const check = await pool.request()
-              .input("studentId", sql.Int, studentId)
-              .input("asignacionId", sql.Int, a.asignacion_id)
-              .query("SELECT 1 FROM dbo.Inscripciones WHERE alumno_id = @studentId AND asignacion_id = @asignacionId");
-
-            if (check.recordset.length === 0) {
-              await pool.request()
-                .input("studentId", sql.Int, studentId)
-                .input("asignacionId", sql.Int, a.asignacion_id)
-                .query(`
-                  INSERT INTO dbo.Inscripciones (alumno_id, asignacion_id, estatus)
-                  VALUES (@studentId, @asignacionId, 'activo')
-                `);
-            }
-          }
-        }
-      } catch (studentError) {
-        console.error(`[student promotion] Error processing student ID ${student.usuario_id}:`, studentError);
+        enrollTargets.push({ alumno_id: student.alumno_id, grupo_id: groupId });
       }
+
+      const json = (value) => ({ type: sql.NVarChar(sql.MAX), value: JSON.stringify(value) });
+
+      if (graduated.length) {
+        await tx.query(`
+          UPDATE dbo.Usuarios SET activo = 0
+          WHERE usuario_id IN (SELECT CAST(value AS INT) FROM OPENJSON(@ids))
+        `, [{ name: "ids", ...json(graduated) }]);
+      }
+
+      if (semesterUpdates.length) {
+        await tx.query(`
+          UPDATE pa SET semestre = j.semestre
+          FROM dbo.PerfilesAlumnos pa
+          JOIN OPENJSON(@rows) WITH (alumno_id INT, semestre TINYINT) j ON j.alumno_id = pa.usuario_id
+        `, [{ name: "rows", ...json(semesterUpdates) }]);
+      }
+
+      let enrolled = 0;
+      if (enrollTargets.length) {
+        const result = await tx.query(`
+          INSERT INTO dbo.Inscripciones (alumno_id, asignacion_id, estatus)
+          SELECT DISTINCT j.alumno_id, ad.asignacion_id, 'activo'
+          FROM OPENJSON(@rows) WITH (alumno_id INT, grupo_id INT) j
+          JOIN dbo.AsignacionesDocentes ad
+            ON ad.grupo_id = j.grupo_id AND ad.periodo_id = @activePeriodId
+          WHERE NOT EXISTS (
+            SELECT 1 FROM dbo.Inscripciones i
+            WHERE i.alumno_id = j.alumno_id AND i.asignacion_id = ad.asignacion_id
+          )
+        `, [{ name: "rows", ...json(enrollTargets) }, periodParam]);
+        enrolled = result.rowsAffected?.[0] ?? 0;
+      }
+
+      return { graduated: graduated.length, promoted: semesterUpdates.length, createdGroups, enrolled };
+    });
+
+    if (summary) {
+      console.log(
+        `[student promotion] periodo ${activePeriodId}: ${summary.promoted} promovidos, ` +
+        `${summary.graduated} egresados, ${summary.createdGroups} grupos nuevos, ${summary.enrolled} inscripciones nuevas`
+      );
     }
   } catch (error) {
+    // Se revierte completo: ningún alumno queda a medio promover
     console.error("Error in syncStudentEnrollmentsForActivePeriod:", error);
   }
 };

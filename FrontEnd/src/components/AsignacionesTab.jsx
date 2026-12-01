@@ -1,11 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  BookOpen, CalendarRange, Clock, CheckCircle2, ShieldAlert, 
-  Trash2, Edit, RefreshCw, Lock, FileSpreadsheet, Search,
-  Users, AlertTriangle, Layers, ChevronRight, X, Plus, BookMarked,
-  Award, Check, Library, RotateCcw, Archive
-} from 'lucide-react';
+import { BookOpen, CalendarRange, CheckCircle2, ShieldAlert, Trash2, Edit, RefreshCw, Lock, FileSpreadsheet, Search, AlertTriangle, Layers, Plus, BookMarked, Check, RotateCcw, Archive } from 'lucide-react';
 import { api } from '../services/api';
+import { notify } from '../services/feedback';
 
 const DAYS_OF_WEEK = [
   { key: 'Lunes', abbrev: 'Lu', label: 'Lunes', colIndex: 2 },
@@ -449,7 +445,7 @@ export default function AsignacionesTab({
       fetchMaterias();
     } catch (err) {
       console.error('Error deleting assignment:', err);
-      alert(err.message || 'Error al eliminar la asignación.');
+      notify(err.message || 'Error al eliminar la asignación.', 'error');
     } finally {
       setDeleting(false);
     }
@@ -503,7 +499,7 @@ export default function AsignacionesTab({
       }
     } catch (err) {
       console.error('Error reactivating materia:', err);
-      alert(err.message || 'Error al reactivar la materia.');
+      notify(err.message || 'Error al reactivar la materia.', 'error');
     } finally {
       setReactivatingMateriaId(null);
     }

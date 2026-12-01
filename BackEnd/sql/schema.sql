@@ -144,8 +144,13 @@ CREATE TABLE dbo.ActivityLog (
     created_at    DATETIME2(0) NOT NULL DEFAULT SYSDATETIME()
 );
 
-CREATE NONCLUSTERED INDEX IX_TokensAsistencia_Hash
-    ON dbo.TokensAsistencia (token_hash);
+-- token_hash ya queda indexado por su restricción UNIQUE
+CREATE NONCLUSTERED INDEX IX_RegistrosAsistencia_Alumno
+    ON dbo.RegistrosAsistencia (alumno_id) INCLUDE (sesion_id, estatus, justificada);
+CREATE NONCLUSTERED INDEX IX_Inscripciones_Asignacion
+    ON dbo.Inscripciones (asignacion_id) INCLUDE (alumno_id, estatus);
+CREATE NONCLUSTERED INDEX IX_AsignacionesDocentes_Periodo_Grupo
+    ON dbo.AsignacionesDocentes (periodo_id, grupo_id) INCLUDE (docente_id, materia_id);
 
 ------------------------------------------------------------
 -- Vista de apoyo para KPIs

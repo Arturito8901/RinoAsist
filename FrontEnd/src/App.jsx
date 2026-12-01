@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoader from './components/PageLoader';
+import FeedbackHost from './components/Feedback';
 
 // Cada vista se descarga sólo cuando se visita (antes todo iba en un único
 // bundle de ~1.7 MB, incluido el panel de administración completo).
@@ -41,6 +42,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
+      <FeedbackHost />
     </ErrorBoundary>
   );
 }

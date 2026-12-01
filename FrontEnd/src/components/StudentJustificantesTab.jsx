@@ -1,8 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FileText, Calendar, Upload, Plus, AlertCircle, FileCheck, FileX, 
-  Clock, Info, ChevronDown, ChevronUp, FileUp, HelpCircle, AlertTriangle
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { FileText, Upload, Plus, Clock, Info, FileUp } from 'lucide-react';
 
 export default function StudentJustificantesTab({ user, studentData }) {
   const [activeSubTab, setActiveSubTab] = useState('justificantes'); // 'justificantes' | 'aclaraciones'

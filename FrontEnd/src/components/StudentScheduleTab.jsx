@@ -1,5 +1,4 @@
-import React from 'react';
-import { Calendar, Clock, BookOpen, User, CheckCircle2, AlertCircle, HelpCircle, QrCode } from 'lucide-react';
+import { Calendar, Clock, BookOpen, User, QrCode } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export default function StudentScheduleTab({ studentData }) {

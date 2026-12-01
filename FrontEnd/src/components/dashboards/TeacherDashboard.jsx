@@ -1,13 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import AttendanceQr from '../QrCode';
 import { useNavigate } from 'react-router-dom';
 import { api, getSchoolCycle } from '../../services/api';
+import QrCountdown from '../QrCountdown';
 import { useTheme } from '../../context/ThemeContext';
 import ThemeToggle from '../ThemeToggle';
 import TeacherDashboardView from '../TeacherDashboardView';
 import rinoasistBanner from '../../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
 import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';
+import { notify } from '../../services/feedback';
 import { 
   LogOut, Calendar, Layers, CheckCircle, Clock, QrCode, 
   TrendingUp, ShieldAlert, RefreshCw, ChevronDown
@@ -30,7 +32,6 @@ export default function TeacherDashboard({ user }) {
   const [teacherGroups, setTeacherGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [showQRModal, setShowQRModal] = useState(false);
-  const [qrCodeTimer, setQrCodeTimer] = useState(30);
   const [qrToken, setQrToken] = useState('');
   const [qrError, setQrError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -108,23 +109,6 @@ export default function TeacherDashboard({ user }) {
     }
   }, [user]);
 
-  // QR Code Timer effect
-  useEffect(() => {
-    let interval;
-    if (showQRModal && selectedGroupId) {
-      interval = setInterval(() => {
-        setQrCodeTimer((prev) => {
-          if (prev <= 1) {
-            loadQrToken(selectedGroupId);
-            return 30; // Reset
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [showQRModal, selectedGroupId]);
-
   async function loadQrToken(groupId) {
     try {
       const data = await api.generateQrToken(groupId);
@@ -183,13 +167,12 @@ export default function TeacherDashboard({ user }) {
     const selectedGroup = teacherGroups.find(g => g.id.toString() === groupId.toString());
     const scheduleStr = selectedGroup?.schedule;
     if (!isCurrentTimeInSchedule(scheduleStr)) {
-      alert(`No está permitido iniciar el pase de lista QR fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`);
+      notify(`No está permitido iniciar el pase de lista QR fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`, 'warning');
       return;
     }
 
     setSelectedGroupId(groupId);
     setShowQRModal(true);
-    setQrCodeTimer(30);
     setQrToken(''); // Clear previous
     await loadQrToken(groupId);
   };
@@ -577,36 +560,7 @@ export default function TeacherDashboard({ user }) {
 
             {/* Timer indicators - Circular Progress Ring */}
             <div className="flex flex-col items-center justify-center space-y-2 py-2">
-              <div className="relative flex items-center justify-center">
-                <svg className="w-14 h-14 transform -rotate-90">
-                  {/* Background Circle */}
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r="24"
-                    stroke="currentColor"
-                    className="text-bg-surface dark:text-bg-surface/30"
-                    strokeWidth="3.5"
-                    fill="transparent"
-                  />
-                  {/* Progress Circle */}
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r="24"
-                    stroke="currentColor"
-                    className="text-brand-primary transition-all duration-1000 ease-linear"
-                    strokeWidth="3.5"
-                    fill="transparent"
-                    strokeDasharray={150.8}
-                    strokeDashoffset={150.8 * (1 - qrCodeTimer / 30)}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute font-mono font-bold text-xs text-txt-base">
-                  {qrCodeTimer}s
-                </div>
-              </div>
+              <QrCountdown key={selectedGroupId} onExpire={() => loadQrToken(selectedGroupId)} />
               <div className="text-[9px] font-extrabold text-txt-subtle uppercase tracking-widest">
                 Rotando Código QR
               </div>

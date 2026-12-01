@@ -1,19 +1,15 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import AttendanceQr from './QrCode';
 import { api } from '../services/api';
+import QrCountdown from './QrCountdown';
 import { useTheme } from '../context/ThemeContext';
 import JustificantesTab from './JustificantesTab';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import { notify } from '../services/feedback';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, 
   BarChart, Bar, Cell
 } from 'recharts';
-import { 
-  Calendar, Users, CheckCircle, Clock, QrCode, TrendingUp, AlertTriangle, 
-  RefreshCw, ShieldAlert, UserCheck, Layers, CheckCircle2, ChevronDown, 
-  FileText, Mail, BookOpen, Trash2, Search, Bell, Send, Download, FileSpreadsheet,
-  Camera
-} from 'lucide-react';
+import { Calendar, CheckCircle, Clock, QrCode, TrendingUp, AlertTriangle, RefreshCw, ShieldAlert, UserCheck, Layers, CheckCircle2, ChevronDown, FileText, Mail, BookOpen, Search, Send, FileSpreadsheet, Camera } from 'lucide-react';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -77,7 +73,6 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
   // QR Modal
   const [showQRModal, setShowQRModal] = useState(false);
-  const [qrCodeTimer, setQrCodeTimer] = useState(30);
   const [qrToken, setQrToken] = useState('');
   const [qrError, setQrError] = useState('');
 
@@ -279,7 +274,9 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
       // Reload student list to update dashboard UI checklist in real-time
       if (selectedGroupId) {
-        await loadStudentList(selectedGroupId);
+        // Antes llamaba a loadStudentList, que no existe: tras registrar la
+        // asistencia el docente veía un error falso.
+        await loadStudentListAndAttendance(selectedGroupId, attendanceDate);
       }
     } catch (err) {
       playBeep('error');
@@ -293,7 +290,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
   const handleOpenCredentialScanner = () => {
     if (isReadOnly) {
-      alert("No está permitido abrir el escáner de credenciales en modo de solo lectura.");
+      notify("No está permitido abrir el escáner de credenciales en modo de solo lectura.", 'warning');
       return;
     }
     // Validar horario antes de abrir el escáner de credenciales físicas
@@ -301,7 +298,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
       const selectedGroup = teacherGroups.find(g => g.id.toString() === selectedGroupId.toString());
       const scheduleStr = selectedGroup?.schedule;
       if (!isCurrentTimeInSchedule(scheduleStr)) {
-        alert(`No está permitido registrar asistencias por credencial fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`);
+        notify(`No está permitido registrar asistencias por credencial fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`, 'warning');
         return;
       }
     }
@@ -321,7 +318,11 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
   useEffect(() => {
     if (showCredentialScanner) {
-      const timer = setTimeout(() => {
+      let cancelled = false;
+      const timer = setTimeout(async () => {
+        // La librería del escáner (~370 KB) se descarga sólo al abrirlo
+        const { Html5QrcodeScanner } = await import('html5-qrcode');
+        if (cancelled) return;
         const scanner = new Html5QrcodeScanner("credential-qr-reader", {
           fps: 10,
           qrbox: { width: 250, height: 250 },
@@ -342,6 +343,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
       }, 300);
 
       return () => {
+        cancelled = true;
         clearTimeout(timer);
         if (scannerRef.current) {
           scannerRef.current.clear().catch(err => console.warn(err));
@@ -470,23 +472,6 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
       loadStudentListAndAttendance(selectedGroupId, attendanceDate);
     }
   }, [selectedGroupId, attendanceDate]);
-
-  // 4. QR code generation timer
-  useEffect(() => {
-    let interval;
-    if (showQRModal && selectedGroupId) {
-      interval = setInterval(() => {
-        setQrCodeTimer((prev) => {
-          if (prev <= 1) {
-            loadQrToken(selectedGroupId);
-            return 30; // Reset
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [showQRModal, selectedGroupId]);
 
 
 
@@ -737,7 +722,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err) {
-      alert("Error al guardar asistencia: " + err.message);
+      notify("Error al guardar asistencia: " + err.message, 'error');
     } finally {
       setSavingAttendance(false);
     }
@@ -1116,13 +1101,12 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
     const selectedGroup = teacherGroups.find(g => g.id.toString() === groupId.toString());
     const scheduleStr = selectedGroup?.schedule;
     if (!isCurrentTimeInSchedule(scheduleStr)) {
-      alert(`No está permitido iniciar el pase de lista QR fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`);
+      notify(`No está permitido iniciar el pase de lista QR fuera del horario programado para esta clase (${scheduleStr || 'Sin horario programado'}).`, 'warning');
       return;
     }
 
     setSelectedGroupId(groupId);
     setShowQRModal(true);
-    setQrCodeTimer(30);
     setQrToken(''); // Clear previous
     await loadQrToken(groupId);
   };
@@ -2850,36 +2834,7 @@ export default function TeacherDashboardView({ activeTab, setActiveTab, user, is
 
             {/* Timer indicators - Circular Progress Ring */}
             <div className="flex flex-col items-center justify-center space-y-2 py-2">
-              <div className="relative flex items-center justify-center">
-                <svg className="w-14 h-14 transform -rotate-90">
-                  {/* Background Circle */}
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r="24"
-                    stroke="currentColor"
-                    className="text-bg-surface dark:text-bg-surface/30"
-                    strokeWidth="3.5"
-                    fill="transparent"
-                  />
-                  {/* Progress Circle */}
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r="24"
-                    stroke="currentColor"
-                    className="text-brand-primary transition-all duration-1000 ease-linear"
-                    strokeWidth="3.5"
-                    fill="transparent"
-                    strokeDasharray={150.8}
-                    strokeDashoffset={150.8 * (1 - qrCodeTimer / 30)}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute font-mono font-bold text-xs text-txt-base">
-                  {qrCodeTimer}s
-                </div>
-              </div>
+              <QrCountdown key={selectedGroupId} onExpire={() => loadQrToken(selectedGroupId)} />
               <div className="text-[9px] font-extrabold text-txt-subtle uppercase tracking-widest">
                 Rotando Código QR
               </div>

@@ -77,6 +77,16 @@ const isDateInWeek = (dateStr, weekId) => {
   return yyyymmdd >= range.start && yyyymmdd <= range.end;
 };
 
+// Reloj en vivo con su propio estado: el tic de cada segundo no vuelve a dibujar todo el panel
+const LiveClock = () => {
+  const [now, setNow] = useState(() => new Date().toLocaleTimeString());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date().toLocaleTimeString()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="text-xl font-mono font-extrabold text-txt-base tracking-widest tabular-nums">{now}</span>;
+};
+
 export default function StudentDashboard({ user }) {
   const navigate = useNavigate();
   const { isDark } = useTheme();
@@ -92,7 +102,6 @@ export default function StudentDashboard({ user }) {
   const [studentDropRequests, setStudentDropRequests] = useState([]);
   const [showOfflineQRModal, setShowOfflineQRModal] = useState(false);
   const [offlineQrToken, setOfflineQrToken] = useState('');
-  const [liveTime, setLiveTime] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -118,18 +127,6 @@ export default function StudentDashboard({ user }) {
     setShowOfflineQRModal(true);
   };
 
-  useEffect(() => {
-    let interval;
-    if (showOfflineQRModal) {
-      setTimeout(() => {
-        setLiveTime(new Date().toLocaleTimeString());
-      }, 0);
-      interval = setInterval(() => {
-        setLiveTime(new Date().toLocaleTimeString());
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [showOfflineQRModal]);
 
   useEffect(() => {
     const loadDashboardData = async () => {
@@ -1117,7 +1114,7 @@ export default function StudentDashboard({ user }) {
             {/* Live Clock and Verification indicators */}
             <div className="flex flex-col items-center justify-center gap-1 bg-emerald-500/5 border border-emerald-500/10 p-3 rounded-2xl theme-transition select-none">
               <span className="text-[9px] text-emerald-500 font-extrabold uppercase tracking-widest animate-pulse">● Pase de Lista en Vivo</span>
-              <span className="text-xl font-mono font-extrabold text-txt-base tracking-widest">{liveTime}</span>
+              <LiveClock />
             </div>
 
             <div className="bg-bg-surface/50 border border-bdr-base/50 p-4 rounded-2xl text-left space-y-1.5 theme-transition">
