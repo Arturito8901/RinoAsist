@@ -4,13 +4,24 @@ import DashboardLoadError from '../DashboardLoadError';
 import { api, getSchoolCycle, getRealSchoolCycle, isPastSchoolCycle } from '../../services/api';
 import ThemeToggle from '../ThemeToggle';
 // Las pestañas pesadas se descargan sólo cuando el administrador las abre
-const DesersionTab = lazy(() => import('../DesersionTab'));
-const JustificantesTab = lazy(() => import('../JustificantesTab'));
-const GruposTab = lazy(() => import('../GruposTab'));
-const AsignacionesTab = lazy(() => import('../AsignacionesTab'));
-const AlumnosTab = lazy(() => import('../AlumnosTab'));
-const DocentesTab = lazy(() => import('../DocentesTab'));
-const ResumenTab = lazy(() => import('../ResumenTab'));
+// y se precargan al pasar el cursor por su entrada del menú lateral.
+const TAB_LOADERS = {
+  desersion: () => import('../DesersionTab'),
+  justificantes: () => import('../JustificantesTab'),
+  grupos: () => import('../GruposTab'),
+  asignaciones: () => import('../AsignacionesTab'),
+  alumnos: () => import('../AlumnosTab'),
+  docentes: () => import('../DocentesTab'),
+  resumen: () => import('../ResumenTab'),
+};
+const prefetchTab = (id) => { TAB_LOADERS[id]?.().catch(() => {}); };
+const DesersionTab = lazy(TAB_LOADERS.desersion);
+const JustificantesTab = lazy(TAB_LOADERS.justificantes);
+const GruposTab = lazy(TAB_LOADERS.grupos);
+const AsignacionesTab = lazy(TAB_LOADERS.asignaciones);
+const AlumnosTab = lazy(TAB_LOADERS.alumnos);
+const DocentesTab = lazy(TAB_LOADERS.docentes);
+const ResumenTab = lazy(TAB_LOADERS.resumen);
 
 const TabLoader = () => (
   <div role="status" aria-live="polite" className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-txt-muted">
@@ -1306,6 +1317,7 @@ export default function AdminDashboard({ user }) {
       <AdminSidebar
         user={user}
         activeTab={activeTab}
+        onPrefetch={prefetchTab}
         onNavigate={(tab) => {
           setActiveTab(tab);
           setIsMobileMenuOpen(false);

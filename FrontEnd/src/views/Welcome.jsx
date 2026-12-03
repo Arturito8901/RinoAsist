@@ -5,12 +5,13 @@ import { getSchoolCycle } from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
 import AttendanceQr from '../components/QrCode';
 import { useTheme } from '../context/ThemeContext';
+import { prefetch, prefetchWhenIdle } from '../utils/prefetch';
 import rinoasistBanner from '../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../assets/rinoasist_banner_dark.png';
-import rhinoMascot from '../assets/rhino_mascot.png';
-import roleAdmin from '../assets/role_admin.png';
-import roleDocente from '../assets/role_docente.png';
-import roleAlumno from '../assets/role_alumno.png';
+import rhinoMascot from '../assets/rhino_mascot.webp';
+import roleAdmin from '../assets/role_admin.webp';
+import roleDocente from '../assets/role_docente.webp';
+import roleAlumno from '../assets/role_alumno.webp';
 
 // Reglas reales del sistema (ver BackEnd/src/controllers/attendance.controller.js)
 const QR_ROTATION_SECONDS = 30;
@@ -185,6 +186,10 @@ export default function Welcome() {
   const { isDark } = useTheme();
   const cycle = getSchoolCycle();
 
+  // La portada casi siempre lleva al login: se descarga en segundo plano.
+  useEffect(() => prefetchWhenIdle('login'), []);
+  const warmLogin = () => prefetch('login');
+
   return (
     <div className="min-h-screen bg-bg-base text-txt-base flex flex-col">
       <header className="sticky top-0 z-50 bg-bg-base/90 backdrop-blur border-b border-bdr-base">
@@ -199,6 +204,8 @@ export default function Welcome() {
             <button
               type="button"
               onClick={() => navigate('/login')}
+              onPointerEnter={warmLogin}
+              onFocus={warmLogin}
               className="bg-brand-primary hover:bg-brand-hover text-white font-semibold px-4 sm:px-5 h-10 rounded-xl cursor-pointer whitespace-nowrap text-sm inline-flex items-center gap-2"
             >
               Iniciar sesión
@@ -222,18 +229,20 @@ export default function Welcome() {
               El docente proyecta un QR que cambia cada {QR_ROTATION_SECONDS} segundos. El alumno lo escanea desde el salón y queda
               registrado como asistencia o retardo según la hora de su clase. La coordinación ve quién va por debajo del 80 % a tiempo para actuar.
             </p>
-            <div className="mt-9 flex flex-col sm:flex-row gap-3">
+            <div className="mt-9 flex flex-col sm:flex-row sm:flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="bg-brand-primary hover:bg-brand-hover text-white font-bold h-14 px-7 rounded-2xl cursor-pointer inline-flex items-center justify-center gap-2.5 active:scale-[0.98]"
+                onPointerEnter={warmLogin}
+                onFocus={warmLogin}
+                className="bg-brand-primary hover:bg-brand-hover text-white font-bold h-14 px-7 rounded-2xl cursor-pointer whitespace-nowrap shadow-lg shadow-brand-primary/25 inline-flex items-center justify-center gap-2.5 active:scale-[0.98]"
               >
                 Entrar a mi panel
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </button>
               <a
                 href="#como-funciona"
-                className="h-14 px-7 rounded-2xl border border-bdr-base text-txt-base font-semibold inline-flex items-center justify-center gap-2 hover:bg-bg-surface"
+                className="h-14 px-7 rounded-2xl border border-bdr-base text-txt-base font-semibold whitespace-nowrap inline-flex items-center justify-center gap-2 hover:bg-bg-surface"
               >
                 Cómo se registra una asistencia
                 <ChevronDown className="w-4 h-4" aria-hidden="true" />

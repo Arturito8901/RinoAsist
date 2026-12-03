@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "FrontEnd/src/views/ScanAttendance.jsx"
+        ],
+        "createdAt": "2026-12-03T21:27:46.966Z",
+        "reason": "Claude triage: L327-330 are the QR scanner viewfinder corner brackets (rounded L-shaped corners), an intentional domain pattern, not an accent border on a card"
+      }
+    ]
+  }
+}
