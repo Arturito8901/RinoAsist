@@ -6,6 +6,7 @@ import { Lock, Mail, AlertCircle, ArrowRight, Loader2, Info, Eye, EyeOff, Check,
 
 import ThemeToggle from '../components/ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
+import { prefetch, prefetchDashboardFor, prefetchWhenIdle } from '../utils/prefetch';
 import rinoasistBanner from '../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../assets/rinoasist_banner_dark.png';
 import rhinoSilhouette from '../assets/rhino_silhouette.png';
@@ -107,7 +108,10 @@ export default function Login() {
   useEffect(() => {
     if (api.getCurrentUser()) {
       navigate('/dashboard', { replace: true });
+      return undefined;
     }
+    // Mientras la persona escribe, se descarga el panel en segundo plano.
+    return prefetchWhenIdle('dashboard');
   }, [navigate]);
 
   const handlePasswordKeyDown = (e) => {
@@ -125,8 +129,12 @@ export default function Login() {
     setLoading(true);
     setError('');
 
+    // El panel se descarga en paralelo a la autenticación, no después.
+    prefetch('dashboard');
+
     try {
       await api.login(email, password);
+      prefetchDashboardFor(api.getCurrentUser()?.rol);
       // Persist email if rememberMe is checked
       if (rememberMe) {
         localStorage.setItem('remember_email', email);

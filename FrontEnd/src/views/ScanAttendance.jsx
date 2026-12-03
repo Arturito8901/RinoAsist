@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { api } from '../services/api';
 import { ArrowLeft, QrCode, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
-import rhinoMascot from '../assets/rhino_mascot.png';
+import rhinoMascot from '../assets/rhino_mascot.webp';
 import { useTheme } from '../context/ThemeContext';
 import rinoasistBanner from '../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../assets/rinoasist_banner_dark.png';

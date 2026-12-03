@@ -8,7 +8,7 @@ import ThemeToggle from '../ThemeToggle';
 import StudentScheduleTab from '../StudentScheduleTab';
 import StudentJustificantesTab from '../StudentJustificantesTab';
 import StudentCalculatorTab from '../StudentCalculatorTab';
-import rhinoMascot from '../../assets/rhino_mascot.png';
+import rhinoMascot from '../../assets/rhino_mascot.webp';
 import rinoasistBanner from '../../assets/rinoasist_banner.png';
 import rinoasistBannerDark from '../../assets/rinoasist_banner_dark.png';
 import rinoasistCollapsedLight from '../../assets/rinoasist_collapsed_light.png';

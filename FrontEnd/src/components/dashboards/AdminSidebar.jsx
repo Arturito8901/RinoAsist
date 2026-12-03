@@ -52,6 +52,7 @@ export default function AdminSidebar({
   user,
   activeTab,
   onNavigate,
+  onPrefetch,
   isIntersemestral = false,
   atRiskCount = 0,
   collapsed,
@@ -124,6 +125,8 @@ export default function AdminSidebar({
                       <button
                         type="button"
                         onClick={() => onNavigate(id)}
+                        onPointerEnter={() => onPrefetch?.(id)}
+                        onFocus={() => onPrefetch?.(id)}
                         aria-current={active ? 'page' : undefined}
                         title={compact ? label : undefined}
                         aria-label={compact ? (badge ? `${label}, ${badgeLabel}` : label) : undefined}
